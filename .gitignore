@@ -191,3 +191,4 @@ scripts/
 !/scripts/
 /scripts/*
 !/scripts/csi300.py
+!/scripts/csi300_study.py
