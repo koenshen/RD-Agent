@@ -16,10 +16,10 @@ class Metrics:
     arr: float = 0.0
     ir: float = 0.0
     mdd: float = 0.0
-    sharpe: float = 0.0
+    calmar: float = 0.0
 
     def as_vector(self) -> np.ndarray:
-        return np.array(
+        values = np.array(
             [
                 self.ic,
                 self.icir,
@@ -27,10 +27,11 @@ class Metrics:
                 self.rank_icir,
                 self.arr,
                 self.ir,
-                -self.mdd,
-                self.sharpe,
+                -abs(self.mdd),
+                self.__dict__.get("calmar", self.__dict__.get("sharpe", 0.0)),
             ]
         )
+        return np.where(np.isfinite(values), values, 0.0)
 
 
 def extract_metrics_from_experiment(experiment) -> Metrics:
@@ -41,12 +42,12 @@ def extract_metrics_from_experiment(experiment) -> Metrics:
         icir = result.get("ICIR", 0.0)
         rank_ic = result.get("Rank IC", 0.0)
         rank_icir = result.get("Rank ICIR", 0.0)
-        arr = result.get("1day.excess_return_with_cost.annualized_return ", 0.0)
+        arr = result.get("1day.excess_return_with_cost.annualized_return", 0.0)
         ir = result.get("1day.excess_return_with_cost.information_ratio", 0.0)
-        mdd = result.get("1day.excess_return_with_cost.max_drawdown", 1.0)  # Avoid division by zero
-        sharpe = arr / -mdd if mdd != 0 else 0.0
+        mdd = result.get("1day.excess_return_with_cost.max_drawdown", 0.0)
+        calmar = arr / abs(mdd) if mdd != 0 else 0.0
 
-        return Metrics(ic=ic, icir=icir, rank_ic=rank_ic, rank_icir=rank_icir, arr=arr, ir=ir, mdd=mdd, sharpe=sharpe)
+        return Metrics(ic=ic, icir=icir, rank_ic=rank_ic, rank_icir=rank_icir, arr=arr, ir=ir, mdd=mdd, calmar=calmar)
     except Exception as e:
         print(f"Error extracting metrics: {e}")
         return Metrics()
@@ -83,9 +84,9 @@ class LinearThompsonTwoArm:
 
     def update(self, arm: str, x: np.ndarray, r: float) -> None:
         P = self.precision[arm]
-        P += np.outer(x, x) / self.noise_var
-        self.precision[arm] = P
-        self.mean[arm] = np.linalg.solve(P, P @ self.mean[arm] + (r / self.noise_var) * x)
+        updated_precision = P + np.outer(x, x) / self.noise_var
+        self.mean[arm] = np.linalg.solve(updated_precision, P @ self.mean[arm] + (r / self.noise_var) * x)
+        self.precision[arm] = updated_precision
 
     def next_arm(self, x: np.ndarray) -> str:
         scores = {arm: self.sample_reward(arm, x) for arm in ("factor", "model")}

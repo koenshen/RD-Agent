@@ -188,3 +188,6 @@ AGENTS.md
 !rdagent/**/AGENTS.md
 
 scripts/
+!/scripts/
+/scripts/*
+!/scripts/csi300.py

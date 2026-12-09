@@ -224,6 +224,22 @@ factor_feedback_generation:
     
     Note: Only factors with 'Factor Implementation' as True are implemented and tested in this experiment. If 'Factor Implementation' is False, the hypothesis for that factor cannot be verified in this run.
 
+joint_feedback: |-
+  Decide whether the candidate should replace the accepted feature/model combination.
+  Apply the same standard to factor and model proposals. Prioritize validation-period
+  annualized excess return after costs. Use IC and maximum drawdown to explain
+  tradeoffs and the significance of a change. Judge only the portfolio actually scored.
+  Hypothesis: {{ hypothesis }}
+  Proposed tasks: {{ tasks }}
+  Incumbent model: {{ incumbent_model }}
+  Incumbent features: {{ incumbent_features }}
+  Candidate model: {{ candidate_model }}
+  Candidate features: {{ candidate_features }}
+  Measured validation metrics:
+  {{ metrics }}
+  Return JSON with "Observations", "Feedback for Hypothesis", "New Hypothesis",
+  "Reasoning" (strings), and "Decision" (boolean).
+
 model_feedback_generation:
   system: |-
     You are a professional quantitative analysis assistant in top-tier hedge fund.

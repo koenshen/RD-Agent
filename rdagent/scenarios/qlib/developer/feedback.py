@@ -22,33 +22,38 @@ IMPORTANT_METRICS = [
 
 
 def process_results(current_result, sota_result):
-    # Convert the results to dataframes
-    current_df = pd.DataFrame(current_result)
-    sota_df = pd.DataFrame(sota_result)
+    current = pd.DataFrame(current_result).iloc[:, 0]
+    incumbent = pd.DataFrame(sota_result).iloc[:, 0]
+    return "\n".join(
+        f"{metric}: candidate={current[metric]:.6f}, incumbent={incumbent[metric]:.6f}" for metric in IMPORTANT_METRICS
+    )
 
-    # Set the metric as the index
-    current_df.index.name = "metric"
-    sota_df.index.name = "metric"
 
-    # Rename the value column to reflect the result type
-    current_df.rename(columns={"0": "Current Result"}, inplace=True)
-    sota_df.rename(columns={"0": "SOTA Result"}, inplace=True)
-
-    # Combine the dataframes on the Metric index
-    combined_df = pd.concat([current_df, sota_df], axis=1)
-
-    # Filter the combined DataFrame to retain only the important metrics
-    filtered_combined_df = combined_df.loc[IMPORTANT_METRICS]
-
-    def format_filtered_combined_df(filtered_combined_df: pd.DataFrame) -> str:
-        results = []
-        for metric, row in filtered_combined_df.iterrows():
-            current = row["Current Result"]
-            sota = row["SOTA Result"]
-            results.append(f"{metric} of Current Result is {current:.6f}, of SOTA Result is {sota:.6f}")
-        return "; ".join(results)
-
-    return format_filtered_combined_df(filtered_combined_df)
+def joint_feedback(exp: Experiment) -> HypothesisFeedback:
+    incumbent = exp.based_experiments[-1]
+    prompt = T("scenarios.qlib.prompts:joint_feedback").r(
+        hypothesis=exp.hypothesis,
+        tasks=[task.get_task_information() for task in exp.sub_tasks],
+        incumbent_model=incumbent.joint_model_task or "LightGBM",
+        incumbent_features=[*incumbent.base_features, *incumbent.joint_feature_columns],
+        candidate_model=exp.joint_model_task or "LightGBM",
+        candidate_features=[*exp.base_features, *exp.joint_feature_columns],
+        metrics=process_results(exp.result, incumbent.result),
+    )
+    response = APIBackend().build_messages_and_create_chat_completion(
+        user_prompt=prompt,
+        system_prompt="Review this quantitative research experiment.",
+        json_mode=True,
+        json_target_type=Dict[str, str | bool | int],
+    )
+    review = json.loads(response)
+    return HypothesisFeedback(
+        observations=review["Observations"],
+        hypothesis_evaluation=review["Feedback for Hypothesis"],
+        new_hypothesis=review["New Hypothesis"],
+        reason=review["Reasoning"],
+        decision=convert2bool(review["Decision"]),
+    )
 
 
 class QlibFactorExperiment2Feedback(Experiment2Feedback):
@@ -64,6 +69,8 @@ class QlibFactorExperiment2Feedback(Experiment2Feedback):
         Returns:
             Any: The feedback generated for the given experiment and hypothesis.
         """
+        if hasattr(exp, "joint_config_name"):
+            return joint_feedback(exp)
         hypothesis = exp.hypothesis
         logger.info("Generating feedback...")
         hypothesis_text = hypothesis.hypothesis
@@ -131,6 +138,8 @@ class QlibModelExperiment2Feedback(Experiment2Feedback):
         Returns:
             HypothesisFeedback: The feedback generated for the given experiment and hypothesis.
         """
+        if hasattr(exp, "joint_config_name"):
+            return joint_feedback(exp)
         hypothesis = exp.hypothesis
         logger.info("Generating feedback...")
 

@@ -1,6 +1,7 @@
 qlib_init:
-    provider_uri: "~/.qlib/qlib_data/cn_data"
+    provider_uri: {{ csi300_provider_uri | default("~/.qlib/qlib_data/cn_data", true) | tojson }}
     region: cn
+    {% if csi300_threads %}kernels: {{ csi300_threads }}{% endif %}
 
 market: &market csi300
 benchmark: &benchmark SH000300
@@ -26,6 +27,18 @@ data_handler_config: &data_handler_config
                   kwargs:
                     config: "combined_factors_df.parquet"
 
+    {% if csi300_seed %}
+    infer_processors:
+        - class: RobustZScoreNorm
+          kwargs:
+              fields_group: feature
+              clip_outlier: true
+              fit_start_time: {{ train_start | default("2008-01-01", true) }}
+              fit_end_time: {{ train_end | default("2014-12-31", true) }}
+        - class: Fillna
+          kwargs:
+              fields_group: feature
+    {% endif %}
     learn_processors:
         - class: DropnaLabel
         - class: CSZScoreNorm
@@ -65,7 +78,8 @@ task:
             lambda_l2: 580.9768
             max_depth: 8
             num_leaves: 210
-            num_threads: 20
+            num_threads: {{ csi300_threads | default(20, true) }}
+            {% if csi300_seed %}seed: {{ csi300_seed }}{% endif %}
     dataset:
         class: DatasetH
         module_path: qlib.data.dataset

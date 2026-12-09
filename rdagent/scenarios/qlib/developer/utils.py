@@ -26,19 +26,18 @@ def _build_base_feature_workspaces(exp: QlibFactorExperiment) -> list[FactorFBWo
     return workspaces
 
 
-def _build_execute_calls(exp: QlibFactorExperiment, base_feature_workspaces: list[FactorFBWorkspace]) -> list[tuple]:
-    execute_calls = []
-
+def _factor_workspaces(exp: QlibFactorExperiment, include_base: bool) -> list[FactorFBWorkspace]:
+    workspaces = []
     if exp.sub_tasks:
         assert isinstance(exp.prop_dev_feedback, CoSTEERMultiFeedback)
-        execute_calls.extend(
-            (implementation.execute, ("All",))
+        workspaces.extend(
+            implementation
             for implementation, feedback in zip(exp.sub_workspace_list, exp.prop_dev_feedback)
             if implementation and feedback
         )
-
-    execute_calls.extend((workspace.execute, ("All",)) for workspace in base_feature_workspaces)
-    return execute_calls
+    if include_base:
+        workspaces.extend(_build_base_feature_workspaces(exp))
+    return workspaces
 
 
 def _resolve_index_level_values(df: pd.DataFrame, level_name: str) -> pd.Index | None:
@@ -128,7 +127,12 @@ def _process_message_and_df(
     return error_message
 
 
-def process_factor_data(exp_or_list: List[QlibFactorExperiment] | QlibFactorExperiment) -> pd.DataFrame:
+def process_factor_data(
+    exp_or_list: List[QlibFactorExperiment] | QlibFactorExperiment,
+    *,
+    column_sources: dict[str, str] | None = None,
+    include_base: bool = True,
+) -> pd.DataFrame:
     """
     Process and combine factor data from experiment implementations.
 
@@ -149,14 +153,19 @@ def process_factor_data(exp_or_list: List[QlibFactorExperiment] | QlibFactorExpe
             continue
 
         source_name = exp.hypothesis.concise_justification if exp.hypothesis else "BASE factor files"
-        base_feature_workspaces = _build_base_feature_workspaces(exp)
-        execute_calls = _build_execute_calls(exp, base_feature_workspaces)
-        if not execute_calls:
+        workspaces = _factor_workspaces(exp, include_base)
+        if not workspaces:
             continue
-
+        execute_calls = [(workspace.execute, ("All",)) for workspace in workspaces]
         message_and_df_list = multiprocessing_wrapper(execute_calls, n=RD_AGENT_SETTINGS.multi_proc_n)
-        for message, df in message_and_df_list:
+        for workspace, (message, df) in zip(workspaces, message_and_df_list):
+            old_count = len(factor_dfs)
             error_message = _process_message_and_df(source_name, message, df, factor_dfs, error_message)
+            if column_sources is not None and len(factor_dfs) > old_count:
+                for column in factor_dfs[-1].columns:
+                    if not isinstance(column, str) or column in column_sources:
+                        raise FactorEmptyError(f"Factor output must have unique string column names: {column!r}")
+                    column_sources[column] = workspace.file_dict["factor.py"]
 
     # Combine all successful factor data
     if factor_dfs:

@@ -18,6 +18,21 @@ class QuantTrace(Trace):
         super().__init__(scen)
         # Initialize the controller with default weights
         self.controller = EnvController()
+        self.fixed_action = None
+        self.baseline = None
+
+    def accepted_selection(self) -> tuple[int, ...]:
+        for index in reversed(range(len(self.hist))):
+            experiment, feedback = self.hist[index]
+            if feedback.decision and hasattr(experiment, "joint_feature_columns"):
+                return (index,)
+        return self.NEW_ROOT
+
+    def get_accepted_experiment(self):
+        selection = self.accepted_selection()
+        if selection:
+            return self.hist[selection[0]][0]
+        return getattr(self, "baseline", None)
 
 
 class QlibQuantHypothesis(Hypothesis):
@@ -50,7 +65,9 @@ class QlibQuantHypothesisGen(FactorAndModelHypothesisGen):
     def prepare_context(self, trace: Trace) -> Tuple[dict, bool]:
 
         # ========= Bandit ==========
-        if QUANT_PROP_SETTING.action_selection == "bandit":
+        if getattr(trace, "fixed_action", None) is not None:
+            action = trace.fixed_action
+        elif QUANT_PROP_SETTING.action_selection == "bandit":
             if len(trace.hist) > 0:
                 metric = extract_metrics_from_experiment(trace.hist[-1][0])
                 prev_action = trace.hist[-1][0].hypothesis.action
@@ -174,6 +191,6 @@ class QlibQuantHypothesisGen(FactorAndModelHypothesisGen):
             concise_observation=response_dict.get("concise_observation"),
             concise_justification=response_dict.get("concise_justification"),
             concise_knowledge=response_dict.get("concise_knowledge"),
-            action=response_dict.get("action"),
+            action=self.targets,
         )
         return hypothesis

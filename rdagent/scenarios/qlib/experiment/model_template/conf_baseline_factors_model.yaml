@@ -1,6 +1,7 @@
 qlib_init:
-    provider_uri: "~/.qlib/qlib_data/cn_data"
+    provider_uri: {{ csi300_provider_uri | default("~/.qlib/qlib_data/cn_data", true) | tojson }}
     region: cn
+    {% if csi300_threads %}kernels: {{ csi300_threads }}{% endif %}
 market: &market csi300
 benchmark: &benchmark SH000300
 
@@ -69,11 +70,12 @@ task:
             weight_decay: {{ weight_decay }}
             metric: loss
             loss: mse
-            n_jobs: 20
-            GPU: 0
+            n_jobs: {{ csi300_threads | default(20, true) }}
+            GPU: {{ -1 if csi300_cpu else 0 }}
+            {% if csi300_seed %}seed: {{ csi300_seed }}{% endif %}
             pt_model_uri: "model.model_cls"
             pt_model_kwargs: {
-                "num_features": 20,
+                "num_features": {{ num_features | default(20) }},
                 {% if num_timesteps %}num_timesteps: {{ num_timesteps }}{% endif %}
             }                    
     dataset:

@@ -23,17 +23,22 @@ from rdagent.core.proposal import (
 from rdagent.core.scenario import Scenario
 from rdagent.core.utils import import_class
 from rdagent.log import rdagent_logger as logger
+from rdagent.scenarios.qlib.developer.joint import JointQuantEvaluation
 from rdagent.scenarios.qlib.proposal.quant_proposal import QuantTrace
 from rdagent.utils.qlib import ALPHA20
 
 
-class QuantRDLoop(RDLoop):
+class QuantRDLoop(JointQuantEvaluation, RDLoop):
+    skip_loop_error_stepname = "feedback"
     skip_loop_error = (
         FactorEmptyError,
         ModelEmptyError,
     )
 
-    def __init__(self, PROP_SETTING: BasePropSetting):
+    def __init__(self, PROP_SETTING: BasePropSetting, fixed_action: str | None = None):
+        if fixed_action not in {None, "factor", "model"}:
+            raise ValueError(f"Invalid fixed action: {fixed_action!r}")
+        self.quant_settings = PROP_SETTING
         scen: Scenario = import_class(PROP_SETTING.scen)()
         logger.log_object(scen, tag="scenario")
 
@@ -69,11 +74,16 @@ class QuantRDLoop(RDLoop):
             "feature_codes": {},
         }  # for user interaction
         self.trace = QuantTrace(scen=scen)
+        self.trace.fixed_action = fixed_action
         super(RDLoop, self).__init__()
 
     async def direct_exp_gen(self, prev_out: dict[str, Any]):
+        joint = hasattr(self, "quant_settings")  # Persisted sessions from older releases used independent arms.
         while True:
-            if self.get_unfinished_loop_cnt(self.loop_idx) < RD_AGENT_SETTINGS.get_max_parallel():
+            parallel = 1 if joint else RD_AGENT_SETTINGS.get_max_parallel()
+            if self.get_unfinished_loop_cnt(self.loop_idx) < parallel:
+                if joint:
+                    self.ensure_baseline()
                 hypo = self._propose()
                 assert hypo.action in ["factor", "model"]
                 if hypo.action == "factor":
@@ -83,7 +93,14 @@ class QuantRDLoop(RDLoop):
                 logger.log_object(exp.sub_tasks, tag="experiment generation")
                 exp.base_features = self.plan["features"]
                 exp.base_feature_codes = self.plan["feature_codes"]
-                if exp.based_experiments:
+                if joint:
+                    incumbent = self.trace.get_accepted_experiment()
+                    exp.local_selection = self.trace.accepted_selection()
+                    exp.joint_settings = self.quant_settings
+                    exp.base_features = dict(incumbent.base_features)
+                    exp.base_feature_codes = dict(incumbent.base_feature_codes)
+                    exp.based_experiments = [incumbent]
+                elif exp.based_experiments:
                     exp.based_experiments[-1].base_features = self.plan["features"]
                     exp.based_experiments[-1].base_feature_codes = self.plan["feature_codes"]
                 return {"propose": hypo, "exp_gen": exp}
@@ -98,13 +115,13 @@ class QuantRDLoop(RDLoop):
         return exp
 
     def running(self, prev_out: dict[str, Any]):
+        exp = prev_out["coding"]
         if prev_out["direct_exp_gen"]["propose"].action == "factor":
-            exp = self.factor_runner.develop(prev_out["coding"])
+            exp = self.factor_runner.develop(exp)
             if exp is None:
-                logger.error(f"Factor extraction failed.")
                 raise FactorEmptyError("Factor extraction failed.")
-        elif prev_out["direct_exp_gen"]["propose"].action == "model":
-            exp = self.model_runner.develop(prev_out["coding"])
+        else:
+            exp = self.model_runner.develop(exp)
         logger.log_object(exp, tag="runner result")
         return exp
 
