@@ -191,7 +191,9 @@ def _prepare(output_root: Path, provider_uri: Path, *, final: bool) -> dict:
         folder = FINAL_DIR if final else FULL_DIR
         datasets = {folder: _save_panel(stage / folder, panel, "final evaluation" if final else "research")}
         if not final:
-            debug = panel.loc["2013":"2014"]
+            # Partial-year labels on a MultiIndex may resolve to only the first day of 2014.
+            dates = panel.index.get_level_values("datetime")
+            debug = panel[(dates >= pd.Timestamp("2013-01-01")) & (dates < pd.Timestamp("2015-01-01"))]
             # Span the sorted symbol list so smaller exchange codes do not dominate the sample.
             symbols = debug.index.get_level_values("instrument")
             candidates = symbols.unique().sort_values()

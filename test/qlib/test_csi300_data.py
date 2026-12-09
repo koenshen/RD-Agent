@@ -47,6 +47,23 @@ def test_missing_fields_remain_missing(provider):
     assert summary["valid_samples_by_year"]["2014"] == 0
 
 
+def test_debug_includes_both_ends_of_last_year(tmp_path):
+    provider = tmp_path / "provider"
+    (provider / "calendars").mkdir(parents=True)
+    (provider / "instruments").mkdir()
+    days = ["2013-01-04", "2014-01-02", "2014-06-30", "2014-12-31", "2015-01-05", "2016-12-30"]
+    (provider / "calendars/day.txt").write_text("\n".join(days))
+    (provider / "instruments/csi300.txt").write_text("SH600001\t2013-01-04\t2016-12-30\n")
+    folder = provider / "features/sh600001"
+    folder.mkdir(parents=True)
+    for field in csi.FIELDS:
+        np.arange(len(days) + 1, dtype="<f4").tofile(folder / f"{field[1:]}.day.bin")
+    output = tmp_path / "export"
+    csi.prepare_data(output, provider)
+    debug = pd.read_hdf(output / csi.DEBUG_DIR / "daily_pv.h5", key="data")
+    assert debug.index.get_level_values("datetime").strftime("%Y-%m-%d").tolist() == days[:4]
+
+
 def test_production_files_and_prefix_hash(provider, tmp_path):
     output = tmp_path / "exports"
     summary = csi.prepare_data(output, provider)
