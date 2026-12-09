@@ -26,7 +26,7 @@ def _args():
     paths.add_argument("--provider-uri", type=Path, default=Path.home() / ".qlib/qlib_data/cn_data")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prepare-data", parents=[paths], help="Export research and debug data only")
-    run = commands.add_parser("run", parents=[paths], help="Run one course condition in the rdagent environment")
+    run = commands.add_parser("run", parents=[paths], help="Run one condition (up to two distinct groups per output root)")
     run.add_argument("group", choices=GROUPS)
     run.add_argument("--all-duration", default="2h", help="Search time budget, for example 2h or 30m")
     commands.add_parser("evaluate", parents=[paths], help="Evaluate the four frozen groups on the holdout")
@@ -106,7 +106,6 @@ def _metrics(exp):
 
 def _run(args):
     from dotenv import load_dotenv
-    from filelock import FileLock
 
     root, provider, group = args.output_root, args.provider_uri, args.group
     load_dotenv(REPO / ".env")
@@ -127,81 +126,79 @@ def _run(args):
         "threads": THREADS,
     }
     runs = root / "csi300_runs" / group
-    runs.mkdir(parents=True, exist_ok=True)
-    with FileLock(str(runs / ".run.lock"), timeout=0):
-        if (root / "frozen" / group / "manifest.json").exists():
-            raise FileExistsError(f"A frozen {group} result already exists in {root}")
-        baseline_metrics = None
-        if group != "baseline":
-            baseline_path = root / "frozen/baseline/manifest.json"
-            if not baseline_path.is_file():
-                raise FileNotFoundError("Run baseline before the three search conditions")
-            initial = json.loads(baseline_path.read_text())["selection"]
-            if initial["protocol"] != protocol:
-                raise ValueError("The frozen baseline uses different data or research settings")
-            baseline_metrics = initial["validation_metrics"]
-        attempt = Path(mkdtemp(prefix="run-", dir=runs))
-        _configure_run(root, provider, dates, attempt)
-        # Several inherited caches use cwd. Keep all four groups independent.
-        os.chdir(attempt)
-        import numpy as np
-        import pandas as pd
+    if (root / "frozen" / group / "manifest.json").exists():
+        raise FileExistsError(f"A frozen {group} result already exists in {root}")
+    baseline_metrics = None
+    if group != "baseline":
+        baseline_path = root / "frozen/baseline/manifest.json"
+        if not baseline_path.is_file():
+            raise FileNotFoundError("Run baseline before the three search conditions")
+        initial = json.loads(baseline_path.read_text())["selection"]
+        if initial["protocol"] != protocol:
+            raise ValueError("The frozen baseline uses different data or research settings")
+        baseline_metrics = initial["validation_metrics"]
+    attempt = Path(mkdtemp(prefix="run-", dir=runs))
+    _configure_run(root, provider, dates, attempt)
+    # Several inherited caches use cwd. Keep all four groups independent.
+    os.chdir(attempt)
+    import numpy as np
+    import pandas as pd
 
-        from rdagent.app.qlib_rd_loop.conf import QUANT_PROP_SETTING
-        from rdagent.app.qlib_rd_loop.quant import QuantRDLoop
-        from rdagent.scenarios.qlib.experiment.csi300_eval import freeze_candidate
+    from rdagent.app.qlib_rd_loop.conf import QUANT_PROP_SETTING
+    from rdagent.app.qlib_rd_loop.quant import QuantRDLoop
+    from rdagent.scenarios.qlib.experiment.csi300_eval import freeze_candidate
 
-        random.seed(SEED)
-        np.random.seed(SEED)
-        fixed_action = group if group in ("factor", "model") else None
-        loop = QuantRDLoop(QUANT_PROP_SETTING, fixed_action=fixed_action)
-        loop.plan["user_instruction"] = (
-            "Use CPU-compatible models. Each feature may use only information available at the signal date. "
-            "Use only the supplied research-period market data."
+    random.seed(SEED)
+    np.random.seed(SEED)
+    fixed_action = group if group in ("factor", "model") else None
+    loop = QuantRDLoop(QUANT_PROP_SETTING, fixed_action=fixed_action)
+    loop.plan["user_instruction"] = (
+        "Use CPU-compatible models. Each feature may use only information available at the signal date. "
+        "Use only the supplied research-period market data."
+    )
+    started = time.monotonic()
+    loop.ensure_baseline(None if baseline_metrics is None else pd.Series(baseline_metrics, dtype=float))
+    if group != "baseline":
+        asyncio.run(loop.run(all_duration=args.all_duration))
+    elapsed = time.monotonic() - started
+    accepted = loop.trace.get_accepted_experiment()
+    rounds = []
+    selected = None
+    for idx, (exp, fb) in enumerate(loop.trace.hist):
+        li = loop.trace.idx2loop_id.get(idx, idx)
+        if exp is accepted:
+            selected = li
+        ws = getattr(exp, "experiment_workspace", None)
+        parents = loop.trace.dag_parent[idx]
+        model_task = getattr(exp, "joint_model_task", None)
+        valid = hasattr(exp, "joint_config_name")
+        rounds.append(
+            {
+                "loop": li,
+                "parent_loop": loop.trace.idx2loop_id[parents[0]] if parents else None,
+                "action": getattr(getattr(exp, "hypothesis", None), "action", None),
+                "hypothesis": str(exp.hypothesis) if exp is not None else None,
+                "valid": valid,
+                "accepted": bool(fb),
+                "feedback": str(fb),
+                "validation_metrics": _metrics(exp),
+                "workspace": str(ws.workspace_path) if ws else None,
+                "model": model_task.name if model_task else ("LightGBM" if valid else None),
+                "additional_features": list(getattr(exp, "joint_feature_columns", ())),
+            }
         )
-        started = time.monotonic()
-        loop.ensure_baseline(None if baseline_metrics is None else pd.Series(baseline_metrics, dtype=float))
-        if group != "baseline":
-            asyncio.run(loop.run(all_duration=args.all_duration))
-        elapsed = time.monotonic() - started
-        accepted = loop.trace.get_accepted_experiment()
-        rounds = []
-        selected = None
-        for idx, (exp, fb) in enumerate(loop.trace.hist):
-            li = loop.trace.idx2loop_id.get(idx, idx)
-            if exp is accepted:
-                selected = li
-            ws = getattr(exp, "experiment_workspace", None)
-            parents = loop.trace.dag_parent[idx]
-            model_task = getattr(exp, "joint_model_task", None)
-            valid = hasattr(exp, "joint_config_name")
-            rounds.append(
-                {
-                    "loop": li,
-                    "parent_loop": loop.trace.idx2loop_id[parents[0]] if parents else None,
-                    "action": getattr(getattr(exp, "hypothesis", None), "action", None),
-                    "hypothesis": str(exp.hypothesis) if exp is not None else None,
-                    "valid": valid,
-                    "accepted": bool(fb),
-                    "feedback": str(fb),
-                    "validation_metrics": _metrics(exp),
-                    "workspace": str(ws.workspace_path) if ws else None,
-                    "model": model_task.name if model_task else ("LightGBM" if valid else None),
-                    "additional_features": list(getattr(exp, "joint_feature_columns", ())),
-                }
-            )
-        (attempt / "rounds.json").write_text(json.dumps(rounds, indent=2, ensure_ascii=False) + "\n")
-        selection = {
-            "mode": group, "protocol": protocol, "run_directory": str(attempt),
-            "validation_metrics": _metrics(accepted), "selected_loop": selected,
-            "elapsed_seconds": elapsed, "search_budget": args.all_duration if group != "baseline" else None,
-            "total_loops": sum(bool(steps) for steps in loop.loop_trace.values()),
-            "completed_loops": len(rounds),
-            "valid_loops": sum(row["valid"] for row in rounds),
-            "accepted_loops": sum(row["accepted"] for row in rounds),
-            "commit": subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip(),
-        }
-        print(freeze_candidate(root, group, accepted, selection=selection))
+    (attempt / "rounds.json").write_text(json.dumps(rounds, indent=2, ensure_ascii=False) + "\n")
+    selection = {
+        "mode": group, "protocol": protocol, "run_directory": str(attempt),
+        "validation_metrics": _metrics(accepted), "selected_loop": selected,
+        "elapsed_seconds": elapsed, "search_budget": args.all_duration if group != "baseline" else None,
+        "total_loops": sum(bool(steps) for steps in loop.loop_trace.values()),
+        "completed_loops": len(rounds),
+        "valid_loops": sum(row["valid"] for row in rounds),
+        "accepted_loops": sum(row["accepted"] for row in rounds),
+        "commit": subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip(),
+    }
+    print(freeze_candidate(root, group, accepted, selection=selection))
 
 
 def main():
@@ -211,11 +208,11 @@ def main():
 
         print(json.dumps(prepare_data(args.output_root, args.provider_uri), ensure_ascii=False, indent=2))
     elif args.command == "run":
-        from filelock import FileLock
+        from rdagent.scenarios.qlib.experiment.csi300_locks import group_run_lock
 
         if not (args.output_root / "data_summary.json").is_file():
             raise FileNotFoundError("Run prepare-data before the four experiment conditions")
-        with FileLock(str(args.output_root / ".csi300-data.lock"), timeout=0):
+        with group_run_lock(args.output_root, args.group):
             _run(args)
     else:
         # Evaluate under the same Qlib installation as the search runner.

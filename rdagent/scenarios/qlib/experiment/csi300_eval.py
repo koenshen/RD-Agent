@@ -336,11 +336,19 @@ def evaluate_frozen(output_root, provider_uri) -> Path:
     Each completed group is committed independently. A retry continues from the last
     completed group only if its inputs (including frozen source and market panel) match.
     """
-    from filelock import FileLock
-    from rdagent.scenarios.qlib.experiment.csi300_protocol import segment_dates
+    from rdagent.scenarios.qlib.experiment.csi300_locks import data_read_lock
 
     root = Path(output_root).expanduser().resolve()
     provider = Path(provider_uri).expanduser().resolve()
+    with data_read_lock(root):
+        return _evaluate_frozen(root, provider)
+
+
+def _evaluate_frozen(root: Path, provider: Path) -> Path:
+    from filelock import FileLock
+
+    from rdagent.scenarios.qlib.experiment.csi300_protocol import segment_dates
+
     bundles = {g: root / "frozen" / g for g in GROUPS}
     manifests = {g: _load_bundle(p) for g, p in bundles.items()}
     baseline = manifests["baseline"]

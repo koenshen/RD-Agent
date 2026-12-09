@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
-from filelock import FileLock
+
+from rdagent.scenarios.qlib.experiment.csi300_locks import data_write_lock
 
 FIELDS = ("$open", "$close", "$high", "$low", "$volume", "$factor")
 RESEARCH_END = pd.Timestamp("2016-12-31")
@@ -185,7 +186,7 @@ def _prepare(output_root: Path, provider_uri: Path, *, final: bool) -> dict:
     provider = Path(provider_uri).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     cutoff = FINAL_END if final else RESEARCH_END
-    with FileLock(str(root / ".csi300-data.lock")), TemporaryDirectory(dir=root) as tmp:
+    with data_write_lock(root), TemporaryDirectory(dir=root) as tmp:
         stage = Path(tmp)
         panel = _load_panel(provider, cutoff)
         folder = FINAL_DIR if final else FULL_DIR
