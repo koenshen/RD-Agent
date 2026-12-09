@@ -16,6 +16,7 @@ from tempfile import mkdtemp
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from rdagent.scenarios.qlib.experiment.csi300_api import resolve_api
 from rdagent.scenarios.qlib.experiment.csi300_protocol import GROUPS, SEED, THREADS, segment_dates
 
 
@@ -40,26 +41,9 @@ def _args():
 
 
 def _configure_api():
-    # Accept both the course API exports and RD-Agent's normal environment names.
-    chat_base = os.environ.get("OPENAI_API_BASE") or os.environ.get("LLM_BASE_URL", "")
-    emb_base = os.environ.get("LITELLM_PROXY_API_BASE") or os.environ.get("EMBEDDING_BASE_URL", "")
-    emb_key = os.environ.get("LITELLM_PROXY_API_KEY") or os.environ.get("EMBEDDING_API_KEY")
-    if not chat_base or not emb_base or not emb_key:
-        raise ValueError("Set the Qwen and embedding service URLs and embedding credential before running a search")
-    os.environ.update(
-        OPENAI_API_BASE=chat_base.rstrip("/"),
-        OPENAI_API_KEY=os.environ.get("OPENAI_API_KEY") or os.environ.get("LLM_API_KEY", "empty"),
-        LITELLM_PROXY_API_BASE=emb_base.rstrip("/").removesuffix("/embeddings"),
-        LITELLM_PROXY_API_KEY=emb_key,
-        BACKEND="rdagent.oai.backend.LiteLLMAPIBackend",
-        CHAT_MODEL="openai/Qwen3.8-27B",
-        EMBEDDING_MODEL="litellm_proxy/BAAI/bge-m3",
-        CHAT_MODEL_MAP="{}",
-        LITELLM_CHAT_MODEL="openai/Qwen3.8-27B",
-        LITELLM_EMBEDDING_MODEL="litellm_proxy/BAAI/bge-m3",
-        LITELLM_CHAT_MODEL_MAP="{}",
-        LITELLM_LOCAL_MODEL_COST_MAP="True",
-    )
+    api = resolve_api()
+    api.apply()
+    return api.log_settings()
 
 
 def _configure_run(root, provider, dates, attempt):
@@ -115,8 +99,7 @@ def _run(args):
     for folder in ("factor_implementation_source_data", "factor_implementation_source_data_debug"):
         if not (root / folder / "daily_pv.h5").is_file():
             raise FileNotFoundError(f"Missing {folder}/daily_pv.h5; run prepare-data")
-    if group != "baseline":
-        _configure_api()
+    api_settings = _configure_api() if group != "baseline" else None
 
     dates = segment_dates(provider)
     protocol = {
@@ -198,6 +181,8 @@ def _run(args):
         "accepted_loops": sum(row["accepted"] for row in rounds),
         "commit": subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip(),
     }
+    if api_settings is not None:
+        selection["api"] = api_settings
     print(freeze_candidate(root, group, accepted, selection=selection))
 
 

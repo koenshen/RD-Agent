@@ -19,12 +19,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 REPO = Path(__file__).resolve().parents[1]
 COURSE_CLI = REPO / "scripts/csi300.py"
 sys.path.insert(0, str(REPO))
 
+from rdagent.scenarios.qlib.experiment.csi300_api import resolve_api
 from rdagent.scenarios.qlib.experiment.csi300_eval import _load_bundle
 from rdagent.scenarios.qlib.experiment.csi300_locks import data_read_lock
 from rdagent.scenarios.qlib.experiment.csi300_protocol import GROUPS, SEED, THREADS, segment_dates
@@ -44,9 +44,9 @@ def _git_sha():
     return subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "--verify", "HEAD"], text=True).strip()
 
 
-def _secret_values():
+def _secret_values(environ):
     suffixes = ("_API_KEY", "_TOKEN", "_PASSWORD", "_SECRET", "_SIGNING_KEY")
-    return sorted({value.encode() for key, value in os.environ.items()
+    return sorted({value.encode() for key, value in environ.items()
                    if value and key.upper().endswith(suffixes)}, key=len, reverse=True)
 
 
@@ -76,28 +76,34 @@ def _tmux():
             if (value := os.environ.get(name)) and re.fullmatch(r"[\w./-]{1,240}", value)}
 
 
-def _endpoint(value):
-    if not value:
-        return None
-    parts = urlsplit(value)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
-        return "unrecognized endpoint"
-    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
-    if parts.port is not None:
-        host += f":{parts.port}"
-    return urlunsplit((parts.scheme, host, parts.path.rstrip("/"), "", ""))
-
-
-def _api_settings():
-    chat = os.environ.get("OPENAI_API_BASE") or os.environ.get("LLM_BASE_URL")
-    embedding = os.environ.get("LITELLM_PROXY_API_BASE") or os.environ.get("EMBEDDING_BASE_URL")
-    settings = {"chat_model": "Qwen3.8-27B", "chat_base": _endpoint(chat), "embedding_model": "BAAI/bge-m3",
-                "embedding_base": _endpoint(embedding), "concurrent_chat_requests_per_group": 1,
+def _api_settings(route, environ):
+    settings = {**route, "concurrent_chat_requests_per_group": 1,
                 "max_concurrent_groups": 2, "threads_per_group": THREADS}
+    usage = environ["LITELLM_CHAT_INCLUDE_USAGE"].strip().lower()
+    if usage not in {"1", "true", "t", "yes", "y", "on", "0", "false", "f", "no", "n", "off"}:
+        raise ValueError("LITELLM_CHAT_INCLUDE_USAGE must be a boolean")
+    settings["LITELLM_CHAT_INCLUDE_USAGE"] = usage in {"1", "true", "t", "yes", "y", "on"}
     for name in ("CHAT_MAX_TOKENS", "LITELLM_CHAT_MAX_TOKENS", "CHAT_TEMPERATURE", "LITELLM_CHAT_TEMPERATURE"):
-        value = os.environ.get(name)
+        value = environ.get(name)
         settings[name] = value if value and re.fullmatch(r"\d+(?:\.\d+)?", value) else None
     return settings
+
+
+def _check_resume_route(history, current):
+    header = history[0]
+    recorded = dict(header.get("api", {}))
+    if header["format"] == 1 and recorded.get("embedding_base"):
+        # v1 logged the raw endpoint, while the child stripped an optional /embeddings suffix.
+        recorded["embedding_base"] = recorded["embedding_base"].removesuffix("/embeddings")
+    for key in current:
+        if recorded.get(key) != current[key]:
+            raise ValueError(f"Cannot resume: {key} differs from the study journal. Start a new study for a new route.")
+    for row in history[1:]:
+        if row.get("event") == "supervisor":
+            settings = row.get("api", row)
+            keys = current if "api" in row or header["format"] == 2 else ("chat_model", "embedding_model")
+            if any(settings.get(key) != current[key] for key in keys):
+                raise ValueError("Cannot resume a journal containing different supervisor model routes")
 
 
 @contextmanager
@@ -145,13 +151,16 @@ def _protocol(root, provider):
     return {"research_panel_sha256": digest, "dates": segment_dates(provider), "seed": SEED, "threads": THREADS}
 
 
-def _frozen(root, group, protocol):
+def _frozen(root, group, protocol, route, *, legacy_launch=False):
     bundle = root / "frozen" / group
     manifest = _load_bundle(bundle)
     selection = manifest["selection"]
     if (selection["mode"] != group or selection["protocol"] != protocol
             or manifest["research_panel_sha256"] != protocol["research_panel_sha256"]):
         raise ValueError("Frozen protocol does not match this study")
+    if group != "baseline" and not (legacy_launch and "api" not in selection):
+        if selection.get("api") != route:
+            raise ValueError("Frozen model route does not match the study journal")
     attempt = Path(selection["run_directory"]).resolve()
     if attempt.parent != (root / "csi300_runs" / group) or not attempt.name.startswith("run-"):
         raise ValueError("Frozen run directory does not belong to this group")
@@ -170,7 +179,7 @@ def _frozen(root, group, protocol):
             "metrics": {key: measured[key] for key in METRICS if key in measured}}
 
 
-def _run_group(root, provider, group, protocol, journal, lock):
+def _run_group(root, provider, group, protocol, journal, lock, route, child_env):
     folder = root / "csi300_runs" / group
     folder.mkdir(exist_ok=True)
     launches = [r for r in journal.history if r.get("group") == group and r["event"] == "launch"]
@@ -178,7 +187,10 @@ def _run_group(root, provider, group, protocol, journal, lock):
     bundle = root / "frozen" / group
 
     def validate(launch):
-        result = _frozen(root, group, protocol)
+        legacy_launch = journal.history[0]["format"] == 1 and "api" not in launch
+        if group != "baseline" and not legacy_launch and launch.get("api") != route:
+            raise ValueError("Recorded launch used a different model route")
+        result = _frozen(root, group, protocol, route, legacy_launch=legacy_launch)
         if (result["commit"] != launch["commit"]
                 or (group != "baseline" and result["search_budget"] != launch["duration"])):
             raise ValueError("Frozen result does not match the recorded launch")
@@ -222,13 +234,16 @@ def _run_group(root, provider, group, protocol, journal, lock):
     commit = _git_sha()
     started = time.time()
     timer = time.monotonic()
-    journal.add("launch", group=group, id=run_id, started_epoch=started, commit=commit,
-                duration=duration, charged_before_seconds=round(spent, 3), command=shlex.join(command),
+    launch = {"commit": commit, "duration": duration}
+    if group != "baseline":
+        launch["api"] = route
+    journal.add("launch", group=group, id=run_id, started_epoch=started, **launch,
+                charged_before_seconds=round(spent, 3), command=shlex.join(command),
                 console=str(console), attempt_parent=str(folder))
-    secrets = _secret_values()
+    secrets = _secret_values(child_env)
     try:
         with console.open("xb") as output, subprocess.Popen(
-            command, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),)
+            command, cwd=REPO, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),)
         ) as proc:
             journal.add("running", group=group, id=run_id, pid=proc.pid)
             for line in proc.stdout:
@@ -246,7 +261,7 @@ def _run_group(root, provider, group, protocol, journal, lock):
     fields = {"exit_code": code, "elapsed": elapsed, "attempts": new_attempts, "console": str(console)}
     if code == 0:
         try:
-            frozen = validate({"commit": commit, "duration": duration})
+            frozen = validate(launch)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             journal.add("finish", group=group, id=run_id, status="invalid_freeze", reason=str(exc), **fields)
             return False
@@ -276,11 +291,19 @@ def main(argv=None):
     else:
         with log.open(encoding="utf-8") as stream:
             header = json.loads(stream.readline())
-        if header.get("event") != "study" or header.get("format") != 1 or header.get("budget_seconds") != BUDGET:
+        if header.get("event") != "study" or header.get("format") not in (1, 2) or header.get("budget_seconds") != BUDGET:
             raise ValueError("Unrecognized study journal")
         root, provider = Path(header["output_root"]), Path(header["provider"])
     if not (root / "data_summary.json").is_file():
         raise ValueError(f"Missing prepared research data in {root}")
+    from dotenv import load_dotenv
+
+    load_dotenv(REPO / ".env")
+    api = resolve_api()
+    child_env = os.environ.copy()
+    api.apply(child_env)
+    route = api.log_settings()
+    settings = _api_settings(route, child_env)
     with _study_lock(root) as lock, data_read_lock(root):
         protocol = _protocol(root, provider)
         pointer = root / "csi300_runs/.study-journal"
@@ -295,15 +318,16 @@ def main(argv=None):
                 history = [json.loads(line) for line in stream if line.strip()]
             if history[0]["protocol"] != protocol:
                 raise ValueError("Prepared data or calendar changed since this study was started")
+            _check_resume_route(history, route)
         mode = "x" if args.action == "start" else "a"
         with log.open(mode, encoding="utf-8") as stream:
             journal = Journal(log, stream, history)
             if args.action == "start":
-                journal.add("study", format=1, output_root=str(root), provider=str(provider), protocol=protocol,
+                journal.add("study", format=2, output_root=str(root), provider=str(provider), protocol=protocol,
                             data_summary=str(root / "data_summary.json"), log=str(log), budget_seconds=BUDGET,
                             research_hdf=str(root / "factor_implementation_source_data/daily_pv.h5"),
                             debug_hdf=str(root / "factor_implementation_source_data_debug/daily_pv.h5"),
-                            frozen_directories={g: str(root / "frozen" / g) for g in GROUPS}, api=_api_settings(),
+                            frozen_directories={g: str(root / "frozen" / g) for g in GROUPS}, api=settings,
                             commit=_git_sha(), command=shlex.join([sys.executable, str(REPO / "scripts/csi300_study.py"),
                                 "start", "--output-root", str(root), "--provider-uri", str(provider), "--log", str(log)]))
             if not pointer.exists():
@@ -312,12 +336,12 @@ def main(argv=None):
             journal.add("supervisor", action=args.action, pid=os.getpid(), commit=_git_sha(), environment=_versions(),
                         tmux=_tmux(),
                         schedule=[["baseline"], ["factor", "model"], ["joint"]],
-                        chat_model="Qwen3.8-27B", embedding_model="BAAI/bge-m3")
+                        chat_model=route["chat_model"], embedding_model=route["embedding_model"], api=settings)
             print(log, flush=True)
 
             def run(group):
                 try:
-                    return _run_group(root, provider, group, protocol, journal, lock)
+                    return _run_group(root, provider, group, protocol, journal, lock, route, child_env)
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     journal.add("error", group=group, reason=type(exc).__name__)
                     return False

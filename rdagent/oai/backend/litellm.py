@@ -38,11 +38,28 @@ class LiteLLMSettings(LLMSettings):
         env_prefix = "LITELLM_"
         """Use `LITELLM_` as prefix for environment variables"""
 
-    # Placeholder for LiteLLM specific settings, so far it's empty
+    chat_include_usage: bool = False
 
 
 LITELLM_SETTINGS = LiteLLMSettings()
 ACC_COST = 0.0
+
+
+def _reported_usage(usage) -> dict:
+    """Keep numeric OpenAI-compatible usage fields, including explicit zero cache hits."""
+    if isinstance(usage, BaseModel):
+        usage = usage.model_dump(exclude_none=True)
+    if not isinstance(usage, dict):
+        return {}
+    counts = {}
+    for name in ("prompt_tokens", "completion_tokens", "total_tokens", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens"):
+        if type(usage.get(name)) is int:
+            counts[name] = usage[name]
+    for field, count in (("prompt_tokens_details", "cached_tokens"), ("completion_tokens_details", "reasoning_tokens")):
+        details = usage.get(field)
+        if isinstance(details, dict) and type(details.get(count)) is int:
+            counts[field] = {count: details[count]}
+    return counts
 
 
 class LiteLLMAPIBackend(APIBackend):
@@ -52,8 +69,20 @@ class LiteLLMAPIBackend(APIBackend):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if not self.__class__._has_logged_settings:
-            logger.info(f"{LITELLM_SETTINGS}")
-            logger.log_object(LITELLM_SETTINGS.model_dump(), tag="LITELLM_SETTINGS")
+            # Share the same public fields with the console and the saved trace.
+            public_settings = LITELLM_SETTINGS.model_dump(
+                include={
+                    "chat_model",
+                    "embedding_model",
+                    "reasoning_effort",
+                    "enable_response_schema",
+                    "chat_max_tokens",
+                    "chat_temperature",
+                    "chat_stream",
+                }
+            )
+            logger.info(f"LiteLLM settings {public_settings}")
+            logger.log_object(public_settings, tag="LITELLM_SETTINGS")
             self.__class__._has_logged_settings = True
         super().__init__(*args, **kwargs)
 
@@ -152,6 +181,8 @@ class LiteLLMAPIBackend(APIBackend):
         complete_kwargs = self.get_complete_kwargs()
         model = complete_kwargs["model"]
 
+        if LITELLM_SETTINGS.chat_stream and LITELLM_SETTINGS.chat_include_usage:
+            kwargs.setdefault("stream_options", {"include_usage": True})
         response = completion(
             messages=messages,
             stream=LITELLM_SETTINGS.chat_stream,
@@ -162,12 +193,17 @@ class LiteLLMAPIBackend(APIBackend):
         if LITELLM_SETTINGS.log_llm_chat_content:
             logger.info(f"{LogColors.GREEN}Using chat model{LogColors.END} {model}", tag="llm_messages")
 
+        reported_usage = {}
         if LITELLM_SETTINGS.chat_stream:
             if LITELLM_SETTINGS.log_llm_chat_content:
                 logger.info(f"{LogColors.BLUE}assistant:{LogColors.END}", tag="llm_messages")
             content = ""
             finish_reason = None
             for message in response:
+                if message.get("usage") is not None:
+                    reported_usage = _reported_usage(message["usage"]) or reported_usage
+                if not message["choices"]:  # A final usage-only chunk has no assistant delta.
+                    continue
                 if message["choices"][0]["finish_reason"]:
                     finish_reason = message["choices"][0]["finish_reason"]
                 if "content" in message["choices"][0]["delta"]:
@@ -180,6 +216,7 @@ class LiteLLMAPIBackend(APIBackend):
             if LITELLM_SETTINGS.log_llm_chat_content:
                 logger.info("\n", raw=True, tag="llm_messages")
         else:
+            reported_usage = _reported_usage(getattr(response, "usage", None))
             content = str(response.choices[0].message.content)
             finish_reason = response.choices[0].finish_reason
             finish_reason_str = (
@@ -216,6 +253,7 @@ class LiteLLMAPIBackend(APIBackend):
                 "model": model,
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
+                **({"reported_usage": reported_usage} if reported_usage else {}),
                 "cost": cost,
                 "accumulated_cost": ACC_COST,
             },
