@@ -1,0 +1,226 @@
+% Compile from this directory with XeLaTeX (twice) or Tectonic.
+% Both reports use the unmodified NeurIPS 2026 preprint style.
+\documentclass{article}
+\usepackage[preprint]{neurips_2026}
+\usepackage{xeCJK}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\setCJKmainfont[BoldFont=FandolSong-Bold.otf]{FandolSong-Regular.otf}
+\setCJKmonofont{FandolSong-Regular.otf}
+\usepackage{booktabs,tabularx,graphicx}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\hypersetup{pdftitle={面向沪深300成分股的自动化量化研究——基于大语言模型智能体的因子与收益预测模型联合优化},pdfauthor={金融科技 LLM 课程},pdflang={zh-CN}}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\makeatletter
+\renewcommand{\@noticestring}{金融科技 LLM 课程期末报告，2026 年 12 月。}
+\makeatother
+% Localize the NeurIPS abstract heading, preserving its layout.
+\usepackage{etoolbox}
+\patchcmd{\abstract}{Abstract}{摘要}{}{\PackageError{course-report}{Unexpected abstract heading}{}}
+\linespread{1.16}
+\title{面向沪深300成分股的自动化量化研究\\
+{\large ——基于大语言模型智能体的因子与收益预测模型联合优化}}
+\author{金融科技 LLM 课程}
+\date{}
+
+\begin{document}
+\maketitle
+
+
+\begin{abstract}
+本文构建了一个面向沪深300历史成分股的量化研究流程。智能体根据已有实验提出因子或预测模型，生成代码，并用回测反馈决定是否采纳。以20个基础因子和LightGBM为共同起点，我们设置固定基线、仅优化因子、仅优化模型和联合优化四组实验。联合组最终保留8个新增因子和一个单向GRU。在869个交易日的独立测试中，联合组日均Rank IC达到0.0389，四组最高。仅优化模型组取得最高的扣费后组合年化收益（14.68\%）和最浅的最大回撤（\ensuremath{-}31.31\%）。采用跨轮复用的方案在本次样本外排序上领先，持仓组合的收益与风险还取决于排序如何转化为交易。
+\end{abstract}
+
+\noindent\textbf{关键词}\quad 大语言模型智能体\quad 量化因子\quad 收益预测\quad 沪深300\quad 联合优化
+
+\section{引言}
+
+一套选股策略至少需要回答两个问题。首先，今天能观测到的哪些特征可能包含未来收益的信息？其次，怎样把这些特征组合成股票评分？以过去五日的价格变化为例，同一个信号可能在线性模型中贡献有限，却能与成交量、波动率一起被时序模型利用。只考察单个因子或单个模型，容易遗漏它们之间的依赖。
+
+本研究将这一过程交给大语言模型智能体。每个研究想法都要落为能运行的代码，在统一行情和交易规则下产生可核查的分数。智能体既能围绕一个想法反复修正代码，也能用新的回测结果改变下一轮的研究方向。因此，可以分别考察“代码能否完成预期计算”和“计算出来的特征或模型是否改善预测”两个层次。
+
+实验围绕两个问题展开。第一，智能体能否在连续几轮中真正实现双向复用，即把新因子送入新模型，再用获选模型检验后续因子？第二，冻结最终方案后，联合组在未知行情上的排序能力、收益和回撤，与其他三组各有何差异？前者通过代码与实验轨迹验证，后者通过同一独立测试窗口比较。
+
+\section{方法}
+
+\subsection{怎样把反馈写成下一轮假设}
+
+联合组以20个基础因子和LightGBM为起点。首轮固定走因子分支，此后双臂线性汤普森采样调度器依据上一轮的预测、收益与风险指标选择改因子或改模型。方向确定后，Qwen3.8-27B接收数据字段、可用信息截止日、输出格式、同一方向的历史假设与反馈，以及另一方向最近获采纳的实验。Qwen据此提出可检验的改动，再把它拆成带公式或网络结构的编码任务。\footnote{Microsoft，\href{https://github.com/microsoft/RD-Agent}{RD-Agent}，量化研究场景和 CoSTEER 代码生成组件。课程实现版本 \nolinkurl{fc4173b}。}
+
+第0轮，Qwen提出从短窗价量中提取动量、反转、波动和放量信号，分别实现五日收益、其相反数、十日对数收益波动率，以及当日成交量与十日均量之比。第0轮评审指出前两列互为相反数。第1轮的提案据此建议用一日反转、五日振幅和二十日波动率替换冗余列。实际代码保留了原有列并追加三列，输入由24列增至27列。因此，这轮回测检验的是追加三列的效果，删除冗余列的效果仍待单独验证。
+
+Co-STEER用BGE-M3检索相关实现经验，让Qwen生成代码并在训练期调试样本上检查索引、形状和执行结果。通过检查的候选进入Qlib训练和回测。图~\ref{fig:1}给出了候选从提出到成为下一轮起点的路径。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/joint_workflow_zh.png}
+\caption{联合组的提案、回测与交接流程。分支旁的轮次是本次实际采纳的四轮，编号与运行日志一致。}\label{fig:1}
+\end{figure}
+
+\subsection{怎样用同一反馈期决定采纳或拒绝}
+
+每个候选都与本轮开始时的已采纳组合（父组合）比较。Qlib按相同的训练区间和交易成本，对两者给出2016年反馈期指标。Qwen评审读取原始假设、任务、双方的实际特征清单与模型，以及表~\ref{tab:1}的三项指标。评审优先比较扣费后年化超额收益，同时用IC和超额最大回撤判断得失，输出布尔采纳决定、观察与反馈。Rank IC用于报告排序表现，未列入这一步的三项直接评审指标。\footnote{课程实现，提交 \nolinkurl{fc4173b}，组合评估、列顺序和模型交接见 \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/developer/joint.py}{\nolinkurl{joint.py}}，采纳逻辑见同目录 \nolinkurl{feedback.py}。 各轮假设、父轮次、指标与采纳标记见联合组 \nolinkurl{run-np_1317a/rounds.json}。}
+
+\begin{table}[htbp]
+\caption{联合组候选与父组合的采纳记录（2016年反馈期）}\label{tab:1}
+\centering\small
+\begin{tabular}{@{}lcrrrrl@{}}
+\toprule
+轮次 & 父轮次 & 输入列 & IC & 年化超额 & 超额最大回撤 & 决定 \\
+\midrule
+起点 & — & 20 & 0.0265 & 11.32\% & \ensuremath{-}4.59\% & 基线 \\
+0 & 起点 & 24 & 0.0325 & 13.64\% & \ensuremath{-}5.31\% & 采纳 \\
+1 & 0 & 27 & 0.0460 & 14.81\% & \ensuremath{-}5.10\% & 采纳 \\
+2 & 1 & 27 & 0.0575 & 21.53\% & \ensuremath{-}3.90\% & 采纳 \\
+3 & 2 & 28 & 0.0629 & 25.00\% & \ensuremath{-}3.39\% & 采纳 \\
+5 & 3 & 31 & 0.0532 & 12.20\% & \ensuremath{-}6.38\% & 拒绝 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+第0轮的年化超额收益从11.32\%增至13.64\%，IC也提高，但超额最大回撤由\ensuremath{-}4.59\%加深至\ensuremath{-}5.31\%。评审仍然采纳该组合，记录了收益与回撤之间的权衡。第5轮在第3轮的28列上另加3列，年化超额降至12.20\%，IC下降、回撤加深，评审给出拒绝。第6轮和第7轮的父轮次仍是第3轮。
+
+\subsection{上一轮的因子和模型怎样交接}
+
+第2轮，Qwen提出已有因子可能包含短期时序关系，可以交给轻量单向GRU建模。系统从第1轮的已采纳工作区读取7个新增因子的实际数值，核对列名和顺序，与Alpha20组成27列。网络每次读取20个交易日、每天27个特征。替换预测器后，年化超额由14.81\%升至21.53\%，超额回撤幅度也缩小，GRU遂成为新组合的预测器。
+
+第3轮又回到因子分支。Qwen建议用隔夜跳空 \texttt{gap\_1d} 替换五日反转，实际参与评分的清单保留了反转列，并追加 \texttt{gap\_1d}。系统复制第2轮获采纳的 \texttt{model.py} 及训练参数，将输入宽度从27改为28，重新拟合权重。两个工作区的模型源码哈希一致。年化超额升至25.00\%，超额最大回撤收窄至\ensuremath{-}3.39\%，因此保留“28列＋同一GRU结构”。
+
+搜索结束时冻结因子源码、有序列名、模型代码和训练配置。独立测试先重算因子并核对研究期历史值和索引，再按冻结配置拟合和回测。2017--2020年的结果只用于最终评价。
+
+\section{实验设计}
+
+数据采用Qlib中国市场日频行情，按股票当日是否属于沪深300构造样本。字段包括复权开盘价、最高价、最低价、收盘价、成交量和复权因子。含2007年预热期在内，研究面板共有574个历史成分代码、715,522条成分股日记录，其中675,743条六字段齐全。原始缺失值保留至预处理。\footnote{本次数据导出摘要 \nolinkurl{data_summary.json}。时间切分和标签边界见 \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/experiment/csi300_protocol.py}{\nolinkurl{csi300_protocol.py}}。}
+
+\begin{table}[htbp]
+\caption{时间划分与各段实际用途}\label{tab:2}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+区间 & 有效信号日期 & 用途 \\
+\midrule
+训练期 & 2008-01-02 至 2014-12-29 & 拟合预测模型和特征预处理参数 \\
+早停验证期 & 2015-01-05 至 2015-12-29 & 在训练中选择迭代次数 \\
+研究反馈期 & 2016-01-04 至 2016-12-28 & 比较候选并决定是否采纳 \\
+独立测试期 & 2017-01-03 至 2020-07-29 & 冻结后统一计算样本外表现 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+信号日 $t$ 的预测标签为 $t+2$ 日收盘价除以 $t+1$ 日收盘价再减一。每段末尾裁去两个交易日，以使标签所需的价格仍在本段。因子代码调试也只使用训练期内2013--2014年的行情。
+
+\begin{table}[htbp]
+\caption{四组实验的共同起点与搜索范围}\label{tab:3}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lXc@{}}
+\toprule
+组别 & 方案 & 有效轮次／采纳次数 \\
+\midrule
+基线 baseline & Alpha20（20个基础因子）＋LightGBM & — \\
+因子组 factor & 固定LightGBM，搜索新增因子 & 6／2 \\
+模型组 model & 固定Alpha20，搜索预测模型 & 5／2 \\
+联合组 joint & 从同一起点出发，每轮选择改进一侧 & 7／4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+三组搜索均使用CPU，每组20个线程、随机种子42、两小时搜索预算。系统在步骤边界检查预算，因子、模型、联合三组实际分别用时约138、121和124分钟。
+
+Alpha20是20个由行情计算的基础特征。例如，日内振幅可以写成“（最高价 \ensuremath{-} 最低价）／开盘价”。基础预测器是梯度提升树LightGBM，最大树深为8。特征的稳健标准化参数由训练期拟合，四组沿用相同的处理规则。
+
+交易模拟统一采用TopkDropout策略，按股票评分维持约50只持仓，每期最多替换5只，以沪深300指数为基准。成交价取收盘价，买入费率0.05\%、卖出费率0.15\%、最低费用5元，涨跌停阈值为9.5\%。
+
+\section{实验结果}
+
+\subsection{联合组的四次采纳}
+
+联合组完成8轮研究，其中7轮获得有效评分，前4轮连续更新获选组合。表~\ref{tab:4}列出每次采纳后实际送入预测器的输入列数和当轮分数。所有分数均来自2016年研究反馈期。\footnote{联合组实验记录，\nolinkurl{csi300_runs/joint/run-np_1317a/rounds.json}，第0--7轮。最终特征列和模型见 \nolinkurl{frozen/joint/manifest.json}、\nolinkurl{model.py} 及冻结因子脚本。}
+
+\begin{table}[htbp]
+\caption{联合组在研究反馈期的组合演化（轮次沿用日志编号）}\label{tab:4}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lXrrr@{}}
+\toprule
+轮次 & 本轮获选改动 & 输入列 & Rank IC & 年化超额 \\
+\midrule
+起点 & Alpha20＋LightGBM & 20 & 0.0264 & 11.32\% \\
+0 & 增加5日收益及反转、10日波动率、10日量比 & 24 & 0.0328 & 13.64\% \\
+1 & 增加1日反转、5日振幅、20日波动率 & 27 & 0.0475 & 14.81\% \\
+2 & 固定27列，替换为轻量单向GRU & 27 & 0.0576 & 21.53\% \\
+3 & 沿用GRU，增加隔夜跳空因子 & 28 & 0.0594 & 25.00\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection*{由因子到模型\quad 第1轮至第2轮}
+
+第0、1轮累计保留7个新增因子，预测器仍是LightGBM。第2轮转向模型研发，新模型接收完整的27列输入。冻结源码显示，它采用单层单向门控循环单元（GRU），按20个交易日构造输入序列，隐藏维度为32。特征清单不变，替换预测器后，反馈期Rank IC由0.0475提高到0.0576，年化超额收益由14.81\%升至21.53\%。
+
+\subsubsection*{由模型回到因子\quad 第2轮至第3轮}
+
+第3轮新增 \texttt{gap\_1d}，按股票计算“当日开盘价／上一条收盘价 \ensuremath{-} 1”，衡量隔夜价格跳动。这一轮继承第2轮的GRU代码和训练参数，以28列输入重新拟合权重。Rank IC升至0.0594，年化超额收益达到25.00\%。后续一轮未产生可加入组合的独特、可执行因子，另三轮得到了评分但未被采纳，因此最终冻结第3轮的组合。
+
+这段轨迹还揭示了特征数量的局限。新增列中的 \texttt{ret\_5d} 是五日收益，\texttt{rev\_5d} 恰为其相反数。28列说明跨轮交接后的实际输入宽度，其中一部分列可能表达相同的经济信息。
+
+\subsection{四组方案的样本外表现}
+
+每日在当日成分股之间计算预测分数与未来收益的线性相关和Spearman排序相关，分别取时间均值作为IC和Rank IC。四组均产生869个交易日的组合收益和866个有效日度Rank IC。
+
+\begin{table}[htbp]
+\caption{独立测试期的预测能力与扣费后组合表现}\label{tab:5}
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+组别 & IC & Rank IC & 净组合年化 & 年化超额 & 净值最大回撤 \\
+\midrule
+基线 & 0.0299 & 0.0299 & 13.33\% & 3.03\% & \ensuremath{-}35.98\% \\
+因子组 & 0.0332 & 0.0350 & 13.89\% & 3.53\% & \ensuremath{-}32.84\% \\
+模型组 & 0.0423 & 0.0367 & 14.68\% & 4.04\% & \ensuremath{-}31.31\% \\
+联合组 & 0.0357 & 0.0389 & 14.29\% & 3.91\% & \ensuremath{-}32.92\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\small\noindent\textbf{注}\quad 净组合年化按252个交易日复利计算。年化超额采用Qlib输出的扣费后相对沪深300年化收益。最大回撤按扣费后组合净值的峰谷计算。\footnote{本次独立测试，\nolinkurl{evaluation/metrics.csv} 中的四组记录、\nolinkurl{curves.csv} 中的逐日净值与相关系数。图~\ref{fig:2}取自同目录 \nolinkurl{curves.png}。}\par}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/holdout_curves_zh.png}
+\caption{上图为四组扣费后净值及沪深300指数。下图为各组净值与指数净值之比，大于1表示自期初以来跑赢指数。}\label{fig:2}
+\end{figure}
+
+到测试期末，沪深300累计上涨41.36\%，基线、因子组、模型组和联合组的扣费后累计收益分别为53.95\%、56.59\%、60.39\%和58.51\%。四组最深回撤均发生于2019年1月3日，模型组的最大回撤幅度比基线小4.67个百分点。
+
+\section{讨论与结论}
+
+\subsection{排序优势怎样体现到收益上}
+
+因子组最终在Alpha20之外保留20日反转和20日低波动两个特征。在预测器固定的情况下，其Rank IC从基线的0.0299提升到0.0350，扣费后年化超额收益提高约0.50个百分点。模型组保留20个基础因子，将LightGBM替换为带输入残差的GRU（ResidualInputGRU），年化超额收益提高约1.02个百分点，日均IC达到四组最高的0.0423。
+
+联合组取得最高Rank IC，但其净组合年化收益比模型组低0.39个百分点。Rank IC考察当日全部股票的相对排序，而组合只持有约50只股票，收益还取决于持仓股票的涨跌幅、持仓延续和交易成本。两种指标关注的对象不同，因而能够出现不同的领先组。现有四组结果支持这一观察，不能精确分解各项因素分别贡献了多少。
+
+\subsection{从选优时段到独立测试时段}
+
+\begin{table}[htbp]
+\caption{各组获选方案在两个时段的表现}\label{tab:6}
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+组别 & 反馈期Rank IC & 测试期Rank IC & 反馈期年化超额 & 测试期年化超额 \\
+\midrule
+基线 & 0.0264 & 0.0299 & 11.32\% & 3.03\% \\
+因子组 & 0.0368 & 0.0350 & 15.35\% & 3.53\% \\
+模型组 & 0.0544 & 0.0367 & 25.72\% & 4.04\% \\
+联合组 & 0.0594 & 0.0389 & 25.00\% & 3.91\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+联合组在选优时段的Rank IC为0.0594，独立测试期为0.0389，排序优势仍在，但绝对水平有所下降。基线的年化超额收益也从11.32\%降到3.03\%，说明两个时段本身就有差异。一次搜索、一个测试窗口和一套交易规则所得到的差额，不能直接解释为某个组件的普遍效果。
+
+\subsection{结论}
+
+本研究在沪深300历史成分股上完成了从假设、代码、回测到下一轮选择的自动化研发。冻结记录给出了双向复用的直接证据。相较静态基线，联合组的样本外Rank IC提高0.0090，约30.1\%，年化超额收益提高0.88个百分点。对本次样本外结果，联合组最有优势的是股票排序，仅优化模型组最有优势的是扣费后的组合收益与回撤。
+
+\end{document}
