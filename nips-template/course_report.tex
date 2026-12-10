@@ -35,24 +35,31 @@ The project code is available at \url{https://github.com/koenshen/RD-Agent}.
 \end{abstract}
 
 \section{Introduction}
-A stock selection strategy depends on both the information available at the time of a decision and the model that turns that information into a score. A five-day return, for example, could matter differently after a surge in volume than during a quiet trading week. A search over factors with a fixed predictor can discover useful inputs, while a search over predictors with fixed factors can discover a useful way to combine them. Joint search requires information to pass in both directions. Can a new predictor consume the factors found in earlier rounds, and can a later factor trial reuse that predictor?
+Each trading day, a stock selector faces a cross-sectional forecasting problem. Among the stocks eligible today, which will earn higher returns over the same future interval? A forecast of the index can be correct even when the individual stocks are ordered poorly. We study this ordering for the historical constituents of China's CSI 300 index. At the close of each signal date, the predictor assigns a score to each eligible stock. We evaluate the ordering against returns from the following close to the close one trading session later.
 
-We studied this question by requiring the agent to turn every proposed change into executable code and by recording the parent of every scored candidate. Search took place on historical CSI 300 constituents under a common validation and trading protocol. We then froze one strategy from each of four conditions and evaluated all four on a single, previously withheld market interval. The round history establishes which ideas were implemented and retained. The holdout establishes how those choices performed in later trading.
+Two research choices determine those scores. A factor specifies what to measure from the data, such as the return over the preceding five sessions. A predictor specifies how those measurements enter the forecast. The same five-day gain could carry different information after a surge in trading volume than during a quiet week. Price and volume formulas provide a starting vocabulary for factors \citep{formulaic}, while nonlinear predictors can capture interactions among stock characteristics \citep{gu}. Automated factor search can also evaluate what a proposed signal adds to a collection of existing signals \citep{alphagen}. Allowing the predictor to change introduces a further question. Can a new predictor use the factors retained in earlier rounds, and can the next factor trial reuse that predictor?
+
+We investigate this question with a language model agent that proposes a hypothesis, writes executable code, and reviews the resulting backtest, following the research workflow of R\&D-Agent-Quant \citep{rdquant}. All four conditions begin with 20 price--volume factors and the same boosted-tree predictor. A fixed baseline anchors three searches in which the agent can change the factors, the predictor, or either one. We record the parent of each candidate and the code and input columns actually scored. These records distinguish the change the agent proposed from the change that produced the measured return.
+
+We reconstruct index membership on each historical date so that firms that later left the index remain eligible while they belonged to it. Repeatedly evaluating candidates on one market history can reward chance patterns \citep{white}. Only 2016 backtests informed the agent's choices. We then froze the four specifications and evaluated them under identical trading rules from January 2017 through July 2020.
+
+In the joint search, a recurrent predictor inherited seven new factors alongside the original 20 and was subsequently refitted with an eighth addition. Its mean daily Rank IC, the correlation between predicted and realized ranks, reached 0.0389 on the holdout, versus 0.0299 for the baseline. Reordering two stocks outside the portfolio can change Rank IC while leaving the holdings intact. Portfolio returns also depend on which stocks are held and how much it costs to trade them \citep{novymarx}. Under our rule targeting 50 holdings, model-only search delivered the highest after-cost compound annual return, 14.68\%, compared with 14.29\% for joint search. Joint search therefore ranked the eligible stocks most accurately on average, while the fixed trading rule earned the most with the model-only scores.
 
 \section{Method}
 \subsection{From feedback to a testable hypothesis}
-The research loop builds on the open-source RD-Agent quantitative research workflow \citep{rdagent}. Its incumbent is an ordered factor list, the source or expression for each column, and a predictor with its training configuration. Qwen3.8-27B proposes hypotheses, writes and repairs Python, and reviews validation evidence. BGE-M3 retrieves relevant implementation experience for the coding component, Co-STEER. Qlib fits the return predictors and simulates trading \citep{qlib}.
+At the start of each round, the incumbent consists of an ordered factor list, the source or expression for each column, and a predictor with its training configuration. Qwen3.8-27B proposes hypotheses, writes and repairs Python, and reviews validation evidence. BGE-M3 \citep{bgem3} retrieves relevant implementation experience for the coding component, Co-STEER. Qlib fits the return predictors and simulates trading \citep{qlib}.
 
-Joint search begins with a factor proposal. In later rounds a two-arm linear Thompson sampler selects either a factor change or a model change. It updates the attempted arm using the preceding trial's predictive and portfolio metrics and samples a reward estimate for each direction. Given the selected direction, Qwen receives the available data fields, the signal-date constraint, the expected output format, the history of hypotheses and feedback on that branch, and the most recently accepted experiment on the other branch when available. A factor proposal must specify a computable signal for each stock-date pair. A model proposal must specify an architecture, its input shape, and training parameters.
+Joint search begins with a factor proposal. In later rounds a two-arm linear Thompson sampler \citep{thompson} selects either a factor change or a model change. It updates the attempted arm using the preceding trial's predictive and portfolio metrics and samples a reward estimate for each direction. Given the selected direction, Qwen receives the available data fields, the signal-date constraint, the expected output format, the history of hypotheses and feedback on that branch, and the most recently accepted experiment on the other branch when available. A factor proposal must specify a computable signal for each stock-date pair. A model proposal must specify an architecture, its input shape, and training parameters.
 
-\begin{figure}[tbp]
+Co-STEER first checks the candidate on a training-period debug sample. Execution errors, including index misalignment or a wrong tensor shape, are returned to the coding agent. A candidate that passes these checks is fitted on the training period and backtested on the research feedback period. Figure~\ref{fig:workflow} distinguishes code repair within a proposal from the decision to keep an executable proposal.
+
+\suppressfloats[t] % Keep the workflow diagram after its first discussion in Method.
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/joint_workflow.pdf}
   \caption{One iteration of joint search. The scheduler selects which side may change. The other side comes from the incumbent. Qwen's review uses the candidate actually scored by Qlib.}
   \label{fig:workflow}
 \end{figure}
-
-Co-STEER first checks the candidate on a training-period debug sample. Execution errors, including index misalignment or a wrong tensor shape, are returned to the coding agent. A candidate that passes these checks is fitted on the training period and backtested on the research feedback period. Figure~\ref{fig:workflow} distinguishes code repair within a proposal from the decision to keep an executable proposal.
 
 \subsection{What a round inherits}
 Let $S=(F,M)$ denote the accepted factor set and model configuration. A factor round starts from $S$, retains the model source and training settings, appends eligible new columns to $F$, and refits the predictor with the resulting input width. A model round keeps the observed values and order of all columns in $F$ and trains the proposed model on them. Each round gets its own workspace. The stored parent, feature order, model source, and measured results allow the scored combination to be reconstructed.
@@ -111,7 +118,7 @@ Initial & -- & 20 & .0265 & .0264 & 11.32\% & $-4.59$\% & Baseline\\
 Round 0 proposed measuring short-window momentum, reversal, volatility, and unusual volume. The four signals were five-day return, its negative, ten-day log-return volatility, and current volume divided by its ten-day mean. Keeping LightGBM fixed, the four added columns lifted annualized excess return from 11.32\% to 13.64\%. The reviewer accepted the trade-off even though excess drawdown deepened from $-4.59$\% to $-5.31$\%. It also flagged the exact sign redundancy between the return and reversal columns. Round 1 then proposed one-day reversal, five-day high--low range, and twenty-day volatility as a replacement for the redundant channel. Inspection of the scored feature list shows that the three new columns were appended and the old column remained. This round measures the effect of adding the three columns. Testing the proposed removal would require a separate candidate.
 
 \paragraph{From accepted factors to a new model.}
-In round 2, Qwen proposed that a lightweight unidirectional gated recurrent unit (GRU) could capture temporal interactions among the accumulated features. The runner read the seven accepted columns from round 1 in their recorded order and combined them with Alpha20. Each input sequence contained 20 trading sessions and 27 features per session. The network projected the input to 32 dimensions and used a single unidirectional GRU with hidden size 32. Dropout of 0.2 was applied to the final hidden state before the scalar output. With the feature list fixed, switching from LightGBM to the GRU increased feedback-period Rank IC from 0.0475 to 0.0576 and annualized excess return from 14.81\% to 21.53\%.
+In round 2, Qwen proposed that a lightweight unidirectional gated recurrent unit (GRU) \citep{gru} could capture temporal interactions among the accumulated features. The runner read the seven accepted columns from round 1 in their recorded order and combined them with Alpha20. Each input sequence contained 20 trading sessions and 27 features per session. The network projected the input to 32 dimensions and used a single unidirectional GRU with hidden size 32. Dropout of 0.2 was applied to the final hidden state before the scalar output. With the feature list fixed, switching from LightGBM to the GRU increased feedback-period Rank IC from 0.0475 to 0.0576 and annualized excess return from 14.81\% to 21.53\%.
 
 \paragraph{From the accepted model back to a new factor.}
 Round 3 returned to factor search. The proposal suggested replacing five-day reversal with the overnight gap, defined for each stock as the current open divided by its preceding recorded close, minus one. The scored candidate kept the reversal column and added the gap, taking the input width to 28. The source hash for the GRU was identical in the round 2 and round 3 workspaces. The runner reused that code and its training settings and fitted new weights for the wider input. Feedback-period Rank IC rose to 0.0594 and annualized excess return to 25.00\%. The measured improvement belongs to the addition of the gap to the 27-column incumbent.
@@ -171,17 +178,5 @@ The execution records establish that a new predictor consumed previously accepte
 \paragraph{Reproducibility.}
 The study used course implementation revision \texttt{fc4173b}. The ordered feature lists, source code, and training configurations are recorded in the per-condition frozen manifests. The joint decision history is recorded in \texttt{csi300\_runs/joint/run-np\_1317a/rounds.json}. Tables~\ref{tab:holdout} and~\ref{tab:transfer} use the evaluation summary \texttt{metrics.csv} and the frozen feedback scores. Figure~\ref{fig:nav} uses the corresponding daily export \texttt{curves.csv}.
 
-\begin{thebibliography}{3}
-\bibitem{rdagent}
-Microsoft. \emph{RD-Agent}. Open-source research and development agent framework.
-\url{https://github.com/microsoft/RD-Agent}.
-\bibitem{qlib}
-Microsoft. \emph{Qlib}. Open-source quantitative investment research platform.
-\url{https://github.com/microsoft/qlib}.
-\bibitem{lightgbm}
-G. Ke, Q. Meng, T. Finley, T. Wang, W. Chen, W. Ma, Q. Ye, and T.-Y. Liu.
-LightGBM: A highly efficient gradient boosting decision tree.
-\emph{Advances in Neural Information Processing Systems}, 30, 2017.
-\end{thebibliography}
+\input{course_references.tex}
 \end{document}
-
