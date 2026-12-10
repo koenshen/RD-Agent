@@ -1,0 +1,65 @@
+% Bilingual figure body. The report provides \reporttext{English}{Chinese}.
+\begingroup
+\normalfont\fontsize{9}{10.3}\selectfont
+\setlength{\unitlength}{1pt}
+\linethickness{0.42pt}
+\newcommand{\workflowdown}[1]{%
+  \put(0,-#1){\makebox(0,0)[b]{$\scriptscriptstyle\vee$}}\line(0,-1){#1}}
+\newcommand{\workflowright}[1]{%
+  \put(#1,0){\makebox(0,0)[r]{$\scriptscriptstyle>$}}\line(1,0){#1}}
+\resizebox{0.98\linewidth}{!}{%
+\begin{picture}(376,222)
+  % Follow the line at the left from either decision into the following round.
+  \put(5,8){\line(1,0){284}}
+  \put(5,8){\line(0,1){202}}
+  \put(5,210){\workflowright{46}}
+  \put(8,109){\rotatebox{90}{\makebox[0pt]{\reporttext{Next round}{下一轮}}}}
+
+  \put(51,198){\framebox(290,24){\shortstack{%
+    \textbf{\reporttext{Current accepted factors and predictor}{当前获采纳的因子与预测模型}}\\
+    \reporttext{After the first factor round, the scheduler chooses a branch using feedback}{首轮研究因子，此后调度器依据反馈选择分支}}}}
+  \put(196,198){\line(0,-1){5}}
+  \put(104,193){\line(1,0){185}}
+  \put(104,193){\workflowdown{7}}
+  \put(289,193){\workflowdown{7}}
+
+  \put(22,162){\framebox(164,24){\shortstack{%
+    \textbf{\reporttext{Propose a factor}{提出因子假设}}\\
+    \reporttext{Reuse the accepted predictor}{复用已采纳的预测模型}}}}
+  \put(207,162){\framebox(164,24){\shortstack{%
+    \textbf{\reporttext{Propose a model}{提出模型假设}}\\
+    \reporttext{Reuse the accepted factors}{复用已采纳的因子}}}}
+  \put(104,162){\line(0,-1){5}}
+  \put(289,162){\line(0,-1){5}}
+  \put(104,157){\line(1,0){185}}
+  \put(196,157){\workflowdown{7}}
+
+  \put(51,132){\framebox(290,18){%
+    \reporttext{\textbf{Co-STEER} implements, tests and repairs candidate code}%
+               {\textbf{Co-STEER} 生成、执行并修正候选代码}}}
+  \put(196,132){\workflowdown{9}}
+  \put(51,105){\framebox(290,18){%
+    \reporttext{\textbf{Qlib} fits the predictor and runs the 2016 feedback backtest}%
+               {\textbf{Qlib} 拟合预测模型，并在2016年反馈期回测}}}
+  \put(196,105){\workflowdown{9}}
+
+  \put(38,60){\framebox(316,36){\shortstack{%
+    \textbf{\reporttext{Compare the scored candidate with its parent}{比较实际评分的候选组合与父组合}}\\
+    \reporttext{The agent prioritizes annualized excess return after costs}{研究智能体优先比较扣费后年化超额收益}\\
+    \reporttext{and checks IC and maximum drawdown of excess returns}{结合IC和超额收益最大回撤作出决定}}}}
+  \put(196,60){\line(0,-1){5}}
+  \put(104,55){\line(1,0){185}}
+  \put(104,55){\workflowdown{7}}
+  \put(289,55){\workflowdown{7}}
+
+  \put(22,24){\framebox(164,24){\shortstack{%
+    \textbf{\reporttext{Accept}{采纳}}\\
+    \reporttext{Adopt the scored combination}{更新为本轮获采纳的组合}}}}
+  \put(207,24){\framebox(164,24){\shortstack{%
+    \textbf{\reporttext{Reject}{拒绝}}\\
+    \reporttext{Keep the previous combination}{保留之前获采纳的组合}}}}
+  \put(104,24){\line(0,-1){16}}
+  \put(289,24){\line(0,-1){16}}
+\end{picture}%
+}
+\endgroup

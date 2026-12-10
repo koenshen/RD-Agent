@@ -1,0 +1,18 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{\reporttext{Selection-period and independent holdout scores of each frozen strategy. Both excess-return columns use Qlib's annualized after-cost measure.}{同一冻结策略在2016年研究反馈期及独立测试期的表现。两列超额收益均按Qlib的扣费后年化口径计算。}}
+\label{tab:transfer}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrr@{}}\toprule
+ & & \multicolumn{2}{c}{\reporttext{Mean daily Rank IC}{日均Rank IC}} & \multicolumn{2}{c}{\reporttext{Annualized excess return}{扣费后年化超额收益}}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+\reporttext{Agent}{智能体} & \reporttext{Condition}{组别} & 2016 & \reporttext{Holdout}{测试期} & 2016 & \reporttext{Holdout}{测试期}\\\midrule
+\reporttext{Both}{共用} & \reporttext{Baseline}{基线} & 0.0264 & 0.0299 & 11.32\% & 3.03\%\\\midrule
+Qwen & \reporttext{Factor only}{仅因子} & 0.0368 & 0.0350 & 15.35\% & 3.53\%\\
+ & \reporttext{Model only}{仅模型} & 0.0544 & 0.0367 & 25.72\% & 4.04\%\\
+ & \reporttext{Joint}{联合} & 0.0594 & 0.0389 & 25.00\% & 3.91\%\\\midrule
+GLM & \reporttext{Factor only}{仅因子} & 0.0360 & 0.0371 & 16.54\% & 3.22\%\\
+ & \reporttext{Model only}{仅模型} & 0.0454 & 0.0291 & 26.15\% & 0.96\%\\
+ & \reporttext{Joint}{联合} & 0.0530 & 0.0499 & 20.64\% & 9.24\%\\
+\bottomrule\end{tabular}
+\end{table}
