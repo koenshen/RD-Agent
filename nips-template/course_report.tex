@@ -30,7 +30,8 @@ of Factors and Return Predictors}
 \maketitle
 
 \begin{abstract}
-Can a language model agent improve a stock selection strategy by revising both its inputs and its predictor? We evaluated four strategies on historical constituents of China's CSI 300 index. All started with 20 price--volume factors and a LightGBM predictor. We compared the fixed baseline with three conditions that let the same agent revise factors alone, the predictor alone, or both. In the joint condition, Qwen3.8-27B added seven features, trained a recurrent predictor on all 27 inputs, and then reused that architecture to evaluate an eighth feature. On a holdout spanning 869 trading days, joint search achieved the highest mean daily rank information coefficient (Rank IC), 0.0389, compared with 0.0299 for the baseline. Model-only search achieved the highest after-cost portfolio compound annual growth rate (14.68\%) and the shallowest maximum drawdown ($-31.31$\%). The decision trace also revealed a discrepancy between a proposed factor replacement and the feature addition that was actually scored.
+We evaluate two language model agents, Qwen3.8-27B and GLM-5.3-Flash, on the same stock selection task. For historical CSI 300 constituents, each experiment starts with 20 price--volume factors and a LightGBM predictor. Three searches may revise the factors, the predictor, or both. We compare their frozen strategies with the fixed baseline over 869 trading days from January 2017 through July 2020. Both joint searches passed accepted factors to a new recurrent predictor. Qwen subsequently reused that predictor architecture to score another factor. Joint search produced the strongest mean daily rank information coefficient (Rank IC) in each run, reaching 0.0389 for Qwen and 0.0499 for GLM against 0.0299 for the common baseline. With a target portfolio of 50 holdings, GLM's joint strategy also achieved the highest after-cost compound annual growth rate (21.37\%) and the shallowest maximum drawdown ($-26.82$\%). Within the Qwen run, model-only search earned the highest after-cost annual return (14.68\%). These observations compare the strategies selected in one search per condition.
+
 The project code is available at \url{https://github.com/koenshen/RD-Agent}.
 \end{abstract}
 
@@ -39,17 +40,17 @@ Each trading day, a stock selector faces a cross-sectional forecasting problem. 
 
 Two research choices determine those scores. A factor specifies what to measure from the data, such as the return over the preceding five sessions. A predictor specifies how those measurements enter the forecast. The same five-day gain could carry different information after a surge in trading volume than during a quiet week. Price and volume formulas provide a starting vocabulary for factors \citep{formulaic}, while nonlinear predictors can capture interactions among stock characteristics \citep{gu}. Automated factor search can also evaluate what a proposed signal adds to a collection of existing signals \citep{alphagen}. Allowing the predictor to change introduces a further question. Can a new predictor use the factors retained in earlier rounds, and can the next factor trial reuse that predictor?
 
-We investigate this question with a language model agent that proposes a hypothesis, writes executable code, and reviews the resulting backtest, following the research workflow of R\&D-Agent-Quant \citep{rdquant}. All four conditions begin with 20 price--volume factors and the same boosted-tree predictor. A fixed baseline anchors three searches in which the agent can change the factors, the predictor, or either one. We record the parent of each candidate and the code and input columns actually scored. These records distinguish the change the agent proposed from the change that produced the measured return.
+We run the same research workflow with two language models, Qwen3.8-27B and GLM-5.3-Flash. Each takes the role of a researcher who proposes a hypothesis, writes executable code, and reviews a backtest, following R\&D-Agent-Quant \citep{rdquant}. The resulting stock scores come from a separately fitted return predictor. Both runs begin with 20 price--volume factors and a boosted-tree predictor. A fixed baseline anchors three searches per agent that can change factors alone, the predictor alone, or either component. For each candidate we record the parent, the code, and the input columns actually scored. These records show how much of the proposed change reached the backtest.
 
-We reconstruct index membership on each historical date so that firms that later left the index remain eligible while they belonged to it. Repeatedly evaluating candidates on one market history can reward chance patterns \citep{white}. Only 2016 backtests informed the agent's choices. We then froze the four specifications and evaluated them under identical trading rules from January 2017 through July 2020.
+We reconstruct index membership on each historical date so that firms that later left the index remain eligible while they belonged to it. Repeatedly evaluating candidates on one market history can reward chance patterns \citep{white}. Only 2016 backtests informed either agent's choices. We froze one specification per condition in each run, then evaluated all eight under identical trading rules from January 2017 through July 2020. Evaluating the unchanged baseline twice provides a direct check that the two sets of results start from the same portfolio.
 
-In the joint search, a recurrent predictor inherited seven new factors alongside the original 20 and was subsequently refitted with an eighth addition. Its mean daily Rank IC, the correlation between predicted and realized ranks, reached 0.0389 on the holdout, versus 0.0299 for the baseline. Reordering two stocks outside the portfolio can change Rank IC while leaving the holdings intact. Portfolio returns also depend on which stocks are held and how much it costs to trade them \citep{novymarx}. Under our rule targeting 50 holdings, model-only search delivered the highest after-cost compound annual return, 14.68\%, compared with 14.29\% for joint search. Joint search therefore ranked the eligible stocks most accurately on average, while the fixed trading rule earned the most with the model-only scores.
+The two joint searches provide concrete tests of inheritance. Qwen passed seven new factors to a recurrent predictor and then reused that architecture to test an eighth factor. GLM trained an attention-based recurrent predictor on five factors it had accepted alongside the starting 20. We evaluate the resulting scores in two ways. Mean daily Rank IC measures agreement between predicted and realized stock rankings across the full eligible universe. Reordering two stocks outside the portfolio can change that statistic while leaving the holdings intact. Portfolio growth also depends on the returns of the stocks actually held and the costs of trading them \citep{novymarx}. Joint search ranked the stocks most accurately within each run. Only in the GLM run did the same condition also earn the highest after-cost annual return.
 
 \section{Method}
 \subsection{From feedback to a testable hypothesis}
-At the start of each round, the incumbent consists of an ordered factor list, the source or expression for each column, and a predictor with its training configuration. Qwen3.8-27B proposes hypotheses, writes and repairs Python, and reviews validation evidence. BGE-M3 \citep{bgem3} retrieves relevant implementation experience for the coding component, Co-STEER. Qlib fits the return predictors and simulates trading \citep{qlib}.
+At the start of each round, the incumbent consists of an ordered factor list, the source or expression for each column, and a predictor with its training configuration. Within a run, the assigned language model proposes hypotheses, writes and repairs Python, and reviews the resulting evidence. Qwen and GLM conduct separate searches and retain their own experiment histories. BGE-M3 \citep{bgem3} retrieves relevant implementation experience for the coding component, Co-STEER. Qlib fits the return predictors and simulates trading \citep{qlib}.
 
-Joint search begins with a factor proposal. In later rounds a two-arm linear Thompson sampler \citep{thompson} selects either a factor change or a model change. It updates the attempted arm using the preceding trial's predictive and portfolio metrics and samples a reward estimate for each direction. Given the selected direction, Qwen receives the available data fields, the signal-date constraint, the expected output format, the history of hypotheses and feedback on that branch, and the most recently accepted experiment on the other branch when available. A factor proposal must specify a computable signal for each stock-date pair. A model proposal must specify an architecture, its input shape, and training parameters.
+Joint search begins with a factor proposal. In later rounds a two-arm linear Thompson sampler \citep{thompson} selects either a factor change or a model change. It updates the attempted arm using the preceding trial's predictive and portfolio metrics and samples a reward estimate for each direction. Given the selected direction, the agent receives the available data fields, the signal-date constraint, the expected output format, the history of hypotheses and feedback on that branch, and the most recently accepted experiment on the other branch when available. A factor proposal must specify a computable signal for each stock-date pair. A model proposal must specify an architecture, its input shape, and training parameters.
 
 Co-STEER first checks the candidate on a training-period debug sample. Execution errors, including index misalignment or a wrong tensor shape, are returned to the coding agent. A candidate that passes these checks is fitted on the training period and backtested on the research feedback period. Figure~\ref{fig:workflow} distinguishes code repair within a proposal from the decision to keep an executable proposal.
 
@@ -57,14 +58,14 @@ Co-STEER first checks the candidate on a training-period debug sample. Execution
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/joint_workflow.pdf}
-  \caption{One iteration of joint search. The scheduler selects which side may change. The other side comes from the incumbent. Qwen's review uses the candidate actually scored by Qlib.}
+  \caption{One iteration of joint search. The scheduler selects which side may change. The other side comes from the incumbent. The diagram depicts the Qwen run. GLM follows the same sequence, reviewing the candidate actually scored by Qlib.}
   \label{fig:workflow}
 \end{figure}
 
 \subsection{What a round inherits}
 Let $S=(F,M)$ denote the accepted factor set and model configuration. A factor round starts from $S$, retains the model source and training settings, appends eligible new columns to $F$, and refits the predictor with the resulting input width. A model round keeps the observed values and order of all columns in $F$ and trains the proposed model on them. Each round gets its own workspace. The stored parent, feature order, model source, and measured results allow the scored combination to be reconstructed.
 
-Qwen compares the candidate with its incumbent on the same 2016 feedback window. The review prioritizes after-cost annualized excess return and uses the information coefficient (IC) and maximum drawdown of excess returns to judge trade-offs. It receives the actual feature lists and model identities alongside the original hypothesis. Its structured decision updates the incumbent on acceptance. A rejection or execution failure leaves the previous incumbent available to the next round. We report Rank IC for the outcome analysis. The reviewer receives the three numeric inputs specified above.
+The agent compares the candidate with its incumbent on the same 2016 feedback window. The review prioritizes after-cost annualized excess return and uses the information coefficient (IC) and maximum drawdown of excess returns to judge trade-offs. It receives the actual feature lists and model identities alongside the original hypothesis. Its structured decision updates the incumbent on acceptance. A rejection or execution failure leaves the previous incumbent available to the next round. We report Rank IC for the outcome analysis. The reviewer receives the three numeric inputs specified above.
 
 At the end of search, the ordered factor definitions, predictor source, and training configuration of each selected strategy are frozen. During final evaluation, factor code is replayed on the extended market data. The implementation checks that the research-period row index, missing-value pattern, and historical feature values are preserved after the holdout is appended. Each frozen specification is then refitted with its original training and early-stopping windows. This check can detect a factor that revises a past value when later prices become available. Its coverage is limited to the observed research/holdout boundary.
 
@@ -72,7 +73,7 @@ At the end of search, the ordered factor definitions, predictor source, and trai
 \paragraph{Data and temporal separation.}
 We used the historical membership of the CSI 300 on each trading date to select observations from Qlib. The six daily fields were adjusted open, high, low, and close prices, volume, and the price adjustment factor. The research panel contains 715,522 constituent-day records across 574 identifiers, including 2007 as warm-up for rolling factors. All six fields are present on 675,743 records. Missing source observations remain missing until preprocessing. The debug sample contains 100 stocks drawn from the 2013--2014 portion of the training period.
 
-For a score formed on date $t$, the label is $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$, where $C$ is adjusted close and the subscripts denote trading sessions. We remove the last two signal dates of each interval so the prices needed for its labels stay inside the same interval. Table~\ref{tab:dates} gives the effective signal dates. Only 2016 backtests informed the agent's decisions.
+For a score formed on date $t$, the label is $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$, where $C$ is adjusted close and the subscripts denote trading sessions. We remove the last two signal dates of each interval so the prices needed for its labels stay inside the same interval. Table~\ref{tab:dates} gives the effective signal dates. The return predictors used the 2015 interval for early stopping. The agents used the separate 2016 interval to choose among proposed strategies.
 
 \begin{table}[htbp]
 \caption{Time split. Dates are the first and last eligible signal dates after removing boundary-crossing labels.}
@@ -82,101 +83,124 @@ Period & Effective dates & Use\\\midrule
 Training & 2008-01-02 to 2014-12-29 & Fit predictors and feature transforms\\
 Early stopping & 2015-01-05 to 2015-12-29 & Select training iterations\\
 Research feedback & 2016-01-04 to 2016-12-28 & Score proposals and update the incumbent\\
-Independent holdout & 2017-01-03 to 2020-07-29 & Evaluate the four frozen strategies\\
+Independent holdout & 2017-01-03 to 2020-07-29 & Evaluate both sets of frozen strategies\\
 \bottomrule\end{tabular}
 \end{table}
 
 \paragraph{Four conditions.}
 All conditions start with Alpha20, a set of 20 market-derived features, and a LightGBM gradient-boosted tree predictor with maximum tree depth eight \citep{lightgbm}. One example of an initial feature is the daily high--low range divided by the opening price. Robust feature normalization is fitted on the training window. The baseline retains this starting specification. Factor-only search can add factors while retaining LightGBM. Model-only search can design predictors with Alpha20 held fixed. Joint search can change either side subject to the inheritance rules above.
 
-Each search received a two-hour wall-clock budget, 20 CPU threads, the same language model and embedding service, and seed 42. The implementation checks its timer at workflow boundaries. Actual wall-clock times were approximately 138, 121, and 124 minutes for factor-only, model-only, and joint search. Of the rounds that produced valid scores, factor-only search accepted two of six, model-only search accepted two of five, and joint search accepted four of seven. One additional completed joint round did not produce a distinct, executable factor.
+Each of the six searches received a two-hour wall-clock budget, 20 CPU threads, seed 42, and a single concurrent LLM call per group. Both agents used BGE-M3 for embeddings. Because the scheduler checks elapsed time at workflow boundaries, actual search times in factor-only, model-only, and joint conditions were approximately 138, 120, and 124 minutes for Qwen and 137, 133, and 128 minutes for GLM. In the same order, Qwen accepted 2 of 6, 2 of 5, and 4 of 7 candidates with valid scores. GLM accepted 2 of 5, 3 of 6, and 2 of 3. A common time budget therefore allowed different numbers of candidates to be scored.
 
 \paragraph{Portfolio and metrics.}
-All four conditions used the same Qlib TopkDropout strategy, targeting 50 holdings with a drop parameter of five per rebalance. The simulation used closing execution prices, buy and sell costs of 0.05\% and 0.15\%, a minimum fee of CNY~5, a 9.5\% price-limit threshold, and the CSI 300 index as the benchmark. Each day's IC is the cross-sectional Pearson correlation between predicted and realized returns. Rank IC uses the Spearman correlation of their rankings. We report the mean across days with defined correlations.
+Both runs used the same Qlib TopkDropout strategy, targeting 50 holdings with a drop parameter of five per rebalance. The simulation used closing execution prices, buy and sell costs of 0.05\% and 0.15\%, a minimum fee of CNY~5, a 9.5\% price-limit threshold, and the CSI 300 index as the benchmark. Each day's IC is the cross-sectional Pearson correlation between predicted and realized returns. Rank IC uses the Spearman correlation of their rankings. We report the mean across days with defined correlations.
 
 We also report after-cost portfolio compound annual growth rate (CAGR), Qlib's annualized after-cost excess return relative to the index, and maximum drawdown of after-cost portfolio net asset value (NAV). Portfolio CAGR compounds the daily net returns and uses 252 sessions per year. The Qlib excess-return statistic uses the arithmetic mean of daily after-cost excess returns and Qlib's annualization convention. The search review uses drawdown on the excess-return series. The final comparison measures drawdown on each portfolio's own NAV.
 
 \section{Results}
-\subsection{A realized sequence of joint decisions}
-Table~\ref{tab:trace} follows the four accepted updates and one later rejection. Round numbers are zero-based. All scores in this table came from the 2016 research feedback period.
+\subsection{How the two joint searches selected their predictors}
+Table~\ref{tab:trace} follows both agents' accepted updates, a later Qwen rejection, and the GLM rejection that determined which features reached its final predictor. Round numbers are zero-based. All scores in this table came from the 2016 research feedback period.
 
 \begin{table}[htbp]
-\caption{Joint search decisions on 2016 data. Excess return is annualized and after costs. Excess MDD is the maximum drawdown of the excess-return series.}
+\caption{Selected joint search decisions on 2016 data. Parent indices refer to rounds from the same run. Excess return is annualized and after costs. Excess MDD is the maximum drawdown of the excess-return series.}
 \label{tab:trace}\centering\small
 \begin{tabular}{@{}llrrrrrl@{}}\toprule
 Round & Parent & Inputs & IC & Rank IC & Excess return & Excess MDD & Decision\\\midrule
 Initial & -- & 20 & .0265 & .0264 & 11.32\% & $-4.59$\% & Baseline\\
+\midrule
+\multicolumn{8}{l}{\emph{Qwen3.8-27B}}\\
 0 & Initial & 24 & .0325 & .0328 & 13.64\% & $-5.31$\% & Accept\\
 1 & 0 & 27 & .0460 & .0475 & 14.81\% & $-5.10$\% & Accept\\
 2 & 1 & 27 & .0575 & .0576 & 21.53\% & $-3.90$\% & Accept\\
 3 & 2 & 28 & .0629 & .0594 & 25.00\% & $-3.39$\% & Accept\\
 5 & 3 & 31 & .0532 & .0528 & 12.20\% & $-6.38$\% & Reject\\
+\midrule
+\multicolumn{8}{l}{\emph{GLM-5.3-Flash}}\\
+0 & Initial & 25 & .0395 & .0368 & 12.42\% & $-6.00$\% & Accept\\
+1 & 0 & 30 & .0425 & .0430 & 11.80\% & $-6.14$\% & Reject\\
+2 & 0 & 25 & .0536 & .0530 & 20.64\% & $-4.24$\% & Accept\\
 \bottomrule\end{tabular}
 \end{table}
 
-\paragraph{Two factor rounds.}
+\paragraph{Qwen first expanded the feature set.}
 Round 0 proposed measuring short-window momentum, reversal, volatility, and unusual volume. The four signals were five-day return, its negative, ten-day log-return volatility, and current volume divided by its ten-day mean. Keeping LightGBM fixed, the four added columns lifted annualized excess return from 11.32\% to 13.64\%. The reviewer accepted the trade-off even though excess drawdown deepened from $-4.59$\% to $-5.31$\%. It also flagged the exact sign redundancy between the return and reversal columns. Round 1 then proposed one-day reversal, five-day high--low range, and twenty-day volatility as a replacement for the redundant channel. Inspection of the scored feature list shows that the three new columns were appended and the old column remained. This round measures the effect of adding the three columns. Testing the proposed removal would require a separate candidate.
 
-\paragraph{From accepted factors to a new model.}
+\paragraph{Qwen trained a new model on accepted factors.}
 In round 2, Qwen proposed that a lightweight unidirectional gated recurrent unit (GRU) \citep{gru} could capture temporal interactions among the accumulated features. The runner read the seven accepted columns from round 1 in their recorded order and combined them with Alpha20. Each input sequence contained 20 trading sessions and 27 features per session. The network projected the input to 32 dimensions and used a single unidirectional GRU with hidden size 32. Dropout of 0.2 was applied to the final hidden state before the scalar output. With the feature list fixed, switching from LightGBM to the GRU increased feedback-period Rank IC from 0.0475 to 0.0576 and annualized excess return from 14.81\% to 21.53\%.
 
-\paragraph{From the accepted model back to a new factor.}
+\paragraph{Qwen reused the accepted model for a new factor.}
 Round 3 returned to factor search. The proposal suggested replacing five-day reversal with the overnight gap, defined for each stock as the current open divided by its preceding recorded close, minus one. The scored candidate kept the reversal column and added the gap, taking the input width to 28. The source hash for the GRU was identical in the round 2 and round 3 workspaces. The runner reused that code and its training settings and fitted new weights for the wider input. Feedback-period Rank IC rose to 0.0594 and annualized excess return to 25.00\%. The measured improvement belongs to the addition of the gap to the 27-column incumbent.
 
 Round 4 yielded no eligible new factor. In round 5, three further columns expanded the round 3 specification to 31 inputs, but annualized excess return fell to 12.20\%, IC fell, and excess drawdown deepened. Rounds 6 and 7 also retained round 3 as their parent and neither displaced it. The frozen joint strategy therefore contained eight added columns and the GRU. The two sign-reversed columns illustrate why an input width of 28 can represent fewer than 28 independent signals.
 
-\subsection{Performance on the independent holdout}
-Every strategy produced 869 daily portfolio returns and 866 valid daily Rank IC observations on the holdout. The highest Rank IC and the highest portfolio CAGR occurred in different conditions (Table~\ref{tab:holdout}). Relative to the fixed baseline, joint search raised Rank IC by 0.0090, approximately 30.1\%, and annualized after-cost excess return by 0.88 percentage points.
+\paragraph{GLM retained five factors and then changed the predictor.}
+GLM's first joint candidate added 20-day momentum, five-day reversal, 20-day volatility, a five-day volume ratio, and 20-day price position. With LightGBM, these five additions raised annualized after-cost excess return from 11.32\% to 12.42\% on the 2016 feedback window. Round 1 added five further columns. Rank IC improved, but excess return fell to 11.80\% and excess drawdown deepened. GLM rejected that candidate. Round 2 returned to the accepted round 0 parent and fitted a 64-hidden-unit GRU to 20-session sequences of those 25 inputs. Its prediction head combines a temporally weighted average of the hidden states with the last state. Excess return reached 20.64\% and GLM retained the new predictor. Thus its frozen strategy inherited the first five features. The second batch of five never entered its final predictor.
 
-\begin{table}[htbp]
-\caption{Independent holdout results, January 2017 to July 2020. CAGR and MDD refer to the portfolio after costs. Excess return is annualized relative to the CSI 300. Bold indicates the most favorable value in each metric column.}
-\label{tab:holdout}\centering\small
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
-Condition & Inputs & IC & Rank IC & Net CAGR & Excess return & NAV MDD\\\midrule
-Baseline & 20 & .0299 & .0299 & 13.33\% & 3.03\% & $-35.98$\%\\
-Factor only & 22 & .0332 & .0350 & 13.89\% & 3.53\% & $-32.84$\%\\
-Model only & 20 & \textbf{.0423} & .0367 & \textbf{14.68\%} & \textbf{4.04\%} & \textbf{$-31.31$\%}\\
-Joint & 28 & .0357 & \textbf{.0389} & 14.29\% & 3.91\% & $-32.92$\%\\
+\subsection{Performance on the independent holdout}
+All eight evaluations cover the same 869 portfolio dates and 866 days with a defined Rank IC. The two baseline evaluations yielded identical portfolio curves and metrics, so Table~\ref{tab:holdout} reports their common row once. All comparisons below use portfolio returns after costs.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Frozen strategies on the January 2017--July 2020 holdout. IC and Rank IC are daily means. Net CAGR and maximum drawdown (MDD) describe the portfolio. Excess return is annualized relative to the CSI 300. Bold marks the most favorable value across both runs.}
+\label{tab:holdout}
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+Agent & Condition & Inputs & IC & Rank IC & Net CAGR & Excess & NAV MDD\\\midrule
+Both & Baseline & 20 & .0299 & .0299 & 13.33\% & 3.03\% & $-35.98$\%\\\midrule
+Qwen & Factor only & 22 & .0332 & .0350 & 13.89\% & 3.53\% & $-32.84$\%\\
+ & Model only & 20 & .0423 & .0367 & 14.68\% & 4.04\% & $-31.31$\%\\
+ & Joint & 28 & .0357 & .0389 & 14.29\% & 3.91\% & $-32.92$\%\\\midrule
+GLM & Factor only & 24 & .0345 & .0371 & 13.58\% & 3.22\% & $-34.60$\%\\
+ & Model only & 20 & .0323 & .0291 & 10.91\% & 0.96\% & $-34.31$\%\\
+ & Joint & 25 & \textbf{.0434} & \textbf{.0499} & \textbf{21.37\%} & \textbf{9.24\%} & \textbf{$-26.82$\%}\\
 \bottomrule\end{tabular}
 \end{table}
 
-Factor-only search retained a twenty-day reversal feature and a twenty-day low-volatility feature. With LightGBM fixed, these additions raised Rank IC to 0.0350 and annualized excess return by 0.50 percentage points relative to baseline. The model-only condition retained Alpha20 and selected a GRU with an input residual connection. It achieved the highest IC (0.0423), after-cost CAGR (14.68\%), and the shallowest portfolio drawdown ($-31.31$\%). Its annualized excess return exceeded the baseline by 1.02 percentage points.
+\paragraph{Factor-only search.}
+With LightGBM fixed, Qwen selected twenty-day reversal and low volatility. GLM selected momentum, volatility, price amplitude, and a short-to-long volume ratio. Both raised mean Rank IC above 0.0299. GLM's features yielded the higher Rank IC (0.0371 versus 0.0350), while the portfolio using Qwen's features earned the higher CAGR (13.89\% versus 13.58\%).
 
-\begin{figure}[tbp]
+\paragraph{Model-only search.}
+Both agents kept the original 20 inputs and used 20-session sequences. Qwen selected a GRU with a linear skip connection from the inputs to the output. GLM selected a single-layer, 128-hidden-unit GRU. Its output head combines three summaries of the sequence, namely an attention-weighted average, the last hidden state, and the maximum of each hidden feature over time. The Qwen predictor delivered its run's highest CAGR (14.68\%) and shallowest drawdown ($-31.31$\%). The GLM predictor earned 10.91\%, below the 13.33\% baseline, although its 2016 selection-period excess return had been the highest of the three GLM candidates ultimately frozen (Table~\ref{tab:transfer}).
+
+\paragraph{Joint search.}
+The Qwen GRU with 28 factors achieved its run's highest Rank IC (0.0389). The GLM attention GRU with 25 factors led across both runs in mean IC (0.0434), mean Rank IC (0.0499), net CAGR (21.37\%), and annualized after-cost excess return (9.24\%). Compared with Qwen joint, GLM joint gained 0.0110 in mean Rank IC and 7.08 percentage points in net CAGR. Its maximum drawdown was 6.10 percentage points shallower ($-26.82$\% versus $-32.92$\%). Figure~\ref{fig:nav} shows that their performance gap varied over time. In 2018 the GLM joint portfolio lost 19.32\% and Qwen's lost 26.20\%. From the start of 2020 through July 29, Qwen's gained 28.30\% and GLM's gained 21.22\%. These are cumulative returns over the stated intervals. From initial wealth of one, the GLM and Qwen joint portfolios finished the full holdout at 1.9502 and 1.5851, respectively, versus 1.5395 for the baseline.
+
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{figures/holdout_curves.pdf}
-\caption{After-cost NAV on the independent holdout. The upper panel includes the CSI 300 benchmark. In the lower panel a value above one indicates cumulative outperformance relative to the index.}
+\includegraphics[width=\linewidth]{figures/dual_holdout_nav.pdf}
+\caption{After-cost portfolio net asset value on the independent holdout, from initial wealth of one. The upper panel shows Qwen and the lower panel shows GLM. Both use the same dates, vertical scale, baseline, and CSI 300 benchmark.}
 \label{fig:nav}
 \end{figure}
 
-Figure~\ref{fig:nav} shows that the relative ranking of the portfolios also changed within the holdout. All four reached the trough of their largest drawdown on January 3, 2019. Starting from unit wealth, the CSI 300 gained 41.36\% over the full period. The cumulative after-cost gains of the baseline, factor-only, model-only, and joint portfolios were 53.95\%, 56.59\%, 60.39\%, and 58.51\%, respectively.
-
 \section{Discussion and conclusion}
-\paragraph{Selection scores and later returns.}
-The joint condition retained the strongest mean Rank IC on the holdout, although its value fell from 0.0594 during selection to 0.0389. Table~\ref{tab:transfer} shows deterioration in annualized excess return even for the fixed baseline, from 11.32\% to 3.03\%. Differences across periods can reflect changing market conditions as well as the effect of searching against the same feedback window. This experiment does not separate their contributions.
+\paragraph{What transferred from the feedback period?}
+The joint strategies ranked first on the holdout within each run, even though their selection-period Rank IC values declined. GLM model-only showed the largest decline in annualized excess return, from 26.15\% during selection to 0.96\% on the holdout. The baseline also declined, from 11.32\% to 3.03\%. Market conditions changed between intervals, and the search agents repeatedly saw the same 2016 feedback. These runs cannot isolate how much either effect contributed.
 
-\begin{table}[htbp]
-\caption{Selected strategies in the 2016 feedback period and the independent holdout. Both return columns use Qlib's after-cost annualized excess-return metric.}
-\label{tab:transfer}\centering\small
-\begin{tabular}{@{}lrrrr@{}}\toprule
- & \multicolumn{2}{c}{Mean daily Rank IC} & \multicolumn{2}{c}{Annualized excess return}\\
-\cmidrule(lr){2-3}\cmidrule(l){4-5}
-Condition & Feedback & Holdout & Feedback & Holdout\\\midrule
-Baseline & .0264 & .0299 & 11.32\% & 3.03\%\\
-Factor only & .0368 & .0350 & 15.35\% & 3.53\%\\
-Model only & .0544 & .0367 & 25.72\% & 4.04\%\\
-Joint & .0594 & .0389 & 25.00\% & 3.91\%\\
+\begin{table}[!htbp]
+\centering\small
+\caption{Selection-period and independent holdout scores of each frozen strategy. Both excess-return columns use Qlib's annualized after-cost measure.}
+\label{tab:transfer}
+\begin{tabular}{@{}llrrrr@{}}\toprule
+ & & \multicolumn{2}{c}{Mean daily Rank IC} & \multicolumn{2}{c}{Annualized excess return}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Agent & Condition & 2016 & Holdout & 2016 & Holdout\\\midrule
+Both & Baseline & .0264 & .0299 & 11.32\% & 3.03\%\\\midrule
+Qwen & Factor only & .0368 & .0350 & 15.35\% & 3.53\%\\
+ & Model only & .0544 & .0367 & 25.72\% & 4.04\%\\
+ & Joint & .0594 & .0389 & 25.00\% & 3.91\%\\\midrule
+GLM & Factor only & .0360 & .0371 & 16.54\% & 3.22\%\\
+ & Model only & .0454 & .0291 & 26.15\% & 0.96\%\\
+ & Joint & .0530 & .0499 & 20.64\% & 9.24\%\\
 \bottomrule\end{tabular}
 \end{table}
 
-\paragraph{Why the metrics can disagree.}
-Rank IC summarizes the ordering of the full eligible cross-section, whereas the strategy holds about 50 stocks. Portfolio returns also depend on realized return magnitudes among those holdings, the names retained at rebalance, turnover, and costs. The joint model's stronger ordering therefore coexisted with a portfolio CAGR 0.39 percentage points below model-only search. This four-condition comparison does not identify how much each trading mechanism contributed.
+\paragraph{What changed when the scores became holdings?}
+Rank IC gives every eligible stock a place in the daily ordering. The trading rule holds about 50 stocks and limits replacements at each rebalance. Which names enter or leave those positions, their realized returns, and the cost of the trades determine the portfolio outcome. Within the Qwen run, higher Rank IC for joint search coexisted with CAGR 0.39 percentage points below model-only search. Within the GLM run, the joint condition led on both metrics.
 
 \paragraph{Conclusion.}
-The execution records establish that a new predictor consumed previously accepted factor values and that a later factor trial reused the accepted predictor architecture. Under the chosen search budget and holdout, joint optimization produced the best stock ranking, while model-only optimization produced the most favorable after-cost portfolio return and drawdown. These results describe one search seed, one historical universe, one holdout period, and one trading rule. They support the feasibility of the research workflow without establishing a general advantage for either search condition.
+Both agents produced a joint strategy in which a new predictor consumed previously accepted features. The Qwen trace also documents reuse in the other direction, when its accepted predictor was refitted to test a new factor. The GLM joint strategy delivered the strongest holdout portfolio, while its model-only strategy produced the lowest CAGR of the eight evaluations. Each observation represents one realized search under a common time budget. The trials varied in both the features retained and the predictor trained on them. Isolating those contributions would require fitting each predictor on the other run's feature set. The observed gaps describe the selected strategies under this budget and holdout.
 
 \paragraph{Reproducibility.}
-The study used course implementation revision \texttt{fc4173b}. The ordered feature lists, source code, and training configurations are recorded in the per-condition frozen manifests. The joint decision history is recorded in \texttt{csi300\_runs/joint/run-np\_1317a/rounds.json}. Tables~\ref{tab:holdout} and~\ref{tab:transfer} use the evaluation summary \texttt{metrics.csv} and the frozen feedback scores. Figure~\ref{fig:nav} uses the corresponding daily export \texttt{curves.csv}.
+The Qwen and GLM search manifests record revisions \texttt{fc4173b} and \texttt{380adce}, respectively. Revision \texttt{39760c6} aligned the holdout YAML reader with Qlib's parser so the GLM model-only run could read its frozen regularization setting in scientific notation. Joint decision histories are recorded in \texttt{rounds.json} for runs \texttt{run-np\_1317a} (Qwen) and \texttt{run-ctxg30uj} (GLM). Each output root contains the selected factors and model source in its frozen bundles. Tables~\ref{tab:holdout} and~\ref{tab:transfer} use each root's evaluation summary \texttt{metrics.csv} and frozen feedback scores. Figure~\ref{fig:nav} uses the daily series in the two \texttt{curves.csv} files.
 
 \input{course_references.tex}
 \end{document}
