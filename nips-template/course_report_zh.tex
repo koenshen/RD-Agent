@@ -4,8 +4,15 @@
 \usepackage[preprint]{neurips_2026}
 \usepackage{xeCJK}
 \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
-\setCJKmainfont[BoldFont=FandolSong-Bold.otf]{FandolSong-Regular.otf}
-\setCJKmonofont{FandolSong-Regular.otf}
+% TrueType faces embed the Chinese glyphs and their Unicode mappings in the PDF.
+% Use Songti SC on macOS, or the gbsn00lp.ttf face from TeX Live's arphic package.
+\IfFontExistsTF{STSongti-SC-Regular}{%
+  \setCJKmainfont[BoldFont=STSongti-SC-Bold]{STSongti-SC-Regular}
+  \setCJKmonofont{STSongti-SC-Regular}
+}{%
+  \setCJKmainfont[AutoFakeBold=2]{gbsn00lp.ttf}
+  \setCJKmonofont{gbsn00lp.ttf}
+}
 \usepackage{booktabs,tabularx,graphicx}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
