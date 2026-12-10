@@ -2,11 +2,12 @@
 \caption{\reporttext{Search conditions and counts of scored and accepted candidates. Qwen and GLM name the two backends of the same agent. The baseline uses no LLM.}{各组允许的改动、获得有效评分的候选数及其中获采纳的数量。Qwen 和 GLM 为同一智能体的两种底层 LLM 设置，固定基线不调用 LLM。}}
 \label{tab:search}\centering\small
 \setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\linewidth}{@{}lXrrrr@{}}
+\begin{tabularx}{\linewidth}{@{}l>{\centering\arraybackslash}Xcccc@{}}
 \toprule
- & & \multicolumn{2}{c}{Qwen} & \multicolumn{2}{c}{GLM} \\
+% Center the spanning labels across both header lines and the intervening booktabs rule.
+\multirow{2}{*}[-2.5pt]{\reporttext{Condition}{组别}} & \multirow{2}{*}[-2.5pt]{\reporttext{Permitted change}{允许的改动}} & \multicolumn{2}{c}{Qwen} & \multicolumn{2}{c}{GLM} \\
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
-\reporttext{Condition}{组别} & \reporttext{Permitted change}{允许的改动} & \reporttext{Scored}{有评分} & \reporttext{Accepted}{采纳} & \reporttext{Scored}{有评分} & \reporttext{Accepted}{采纳} \\
+ & & \reporttext{Scored}{有评分} & \reporttext{Accepted}{采纳} & \reporttext{Scored}{有评分} & \reporttext{Accepted}{采纳} \\
 \midrule
 \reporttext{Baseline}{固定基线} & \reporttext{Keep Alpha20 and LightGBM fixed}{固定Alpha20和LightGBM} & 0 & 0 & 0 & 0 \\
 \reporttext{Factor only}{仅因子} & \reporttext{Add factors, keep LightGBM}{固定LightGBM，增加因子} & 6 & 2 & 5 & 2 \\

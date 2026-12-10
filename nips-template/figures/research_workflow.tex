@@ -1,65 +1,100 @@
-% Bilingual figure body. The report provides \reporttext{English}{Chinese}.
-\begingroup
-\normalfont\fontsize{9}{10.3}\selectfont
-\setlength{\unitlength}{1pt}
-\linethickness{0.42pt}
-\newcommand{\workflowdown}[1]{%
-  \put(0,-#1){\makebox(0,0)[b]{$\scriptscriptstyle\vee$}}\line(0,-1){#1}}
-\newcommand{\workflowright}[1]{%
-  \put(#1,0){\makebox(0,0)[r]{$\scriptscriptstyle>$}}\line(1,0){#1}}
-\resizebox{0.98\linewidth}{!}{%
-\begin{picture}(376,222)
-  % Follow the line at the left from either decision into the following round.
-  \put(5,8){\line(1,0){284}}
-  \put(5,8){\line(0,1){202}}
-  \put(5,210){\workflowright{46}}
-  \put(8,109){\rotatebox{90}{\makebox[0pt]{\reporttext{Next round}{下一轮}}}}
+% The same coordinates serve both languages. The report provides \reporttext.
+\begingroup%
+\normalfont%
+\reporttext{\ifdefined\fontspec\IfFontExistsTF{Arial}{\fontspec{Arial}}{}\fi}{}%
+\fontsize{8.4}{10}\selectfont%
+\definecolor{wfInk}{HTML}{24364A}%
+\definecolor{wfMuted}{HTML}{435466}%
+\definecolor{wfWire}{HTML}{71808D}%
+\definecolor{wfPanel}{HTML}{F3F5F7}%
+\definecolor{wfRule}{HTML}{D6DDE3}%
+\definecolor{wfFactor}{HTML}{176E68}%
+\definecolor{wfFactorTint}{HTML}{E8F3F1}%
+\definecolor{wfModel}{HTML}{4C5991}%
+\definecolor{wfModelTint}{HTML}{EDEFF8}%
+\setlength{\unitlength}{1pt}%
+\linethickness{0.6pt}%
+\newcommand{\wfrect}[5]{\put(#1,#2){\color{#5}\rule{#3\unitlength}{#4\unitlength}}}%
+\newcommand{\wftext}[3]{\put(#1,#2){\makebox(0,0)[l]{#3}}}%
+\newcommand{\wfrighttext}[3]{\put(#1,#2){\makebox(0,0)[r]{#3}}}%
+\newcommand{\wfhead}[1]{{\fontsize{10.2}{12}\selectfont\bfseries #1}}%
+\newcommand{\wfkey}[1]{{\fontsize{8.2}{10}\selectfont\bfseries #1}}%
+\newcommand{\wfmath}[1]{{\fontsize{11}{13}\selectfont\ensuremath{#1}}}%
+\newcommand{\wfdown}[1]{%
+  \put(0,-#1){\makebox(0,0)[b]{$\scriptstyle\vee$}}\line(0,-1){#1}}%
+\newcommand{\wfright}[1]{%
+  \put(#1,0){\makebox(0,0)[r]{$\scriptstyle>$}}\line(1,0){#1}}%
+\resizebox{0.985\linewidth}{!}{%
+\begin{picture}(386,224)
+  % A single outside wire returns either outcome to the incumbent.
+  \color{wfWire}
+  \put(102,16){\line(0,-1){11}}
+  \put(296,16){\line(0,-1){11}}
+  \put(4,5){\line(1,0){292}}
+  \put(4,5){\line(0,1){202}}
+  \put(4,207){\wfright{16}}
+  \wftext{15}{12}{\color{wfMuted}\reporttext{Next round}{下一轮研究}}
 
-  \put(51,198){\framebox(290,24){\shortstack{%
-    \textbf{\reporttext{Current accepted factors and predictor}{当前获采纳的因子与预测模型}}\\
-    \reporttext{After the first factor round, the scheduler chooses a branch using feedback}{首轮研究因子，此后调度器依据反馈选择分支}}}}
-  \put(196,198){\line(0,-1){5}}
-  \put(104,193){\line(1,0){185}}
-  \put(104,193){\workflowdown{7}}
-  \put(289,193){\workflowdown{7}}
+  % Incumbent and scheduler: a left-to-right handoff before the split.
+  \wfrect{20}{192}{156}{30}{wfPanel}
+  \wfrect{20}{192}{2.2}{30}{wfInk}
+  \wftext{29}{212}{\color{wfInk}\wfhead{\reporttext{Accepted strategy}{当前获采纳的组合}}}
+  \wftext{29}{199.5}{\color{wfMuted}\reporttext{Factor set $F$ and predictor $M$}{因子集 $F$ 与预测器 $M$}}
+  \put(179,207){\wfright{23}}
+  \wfrect{205}{192}{177}{30}{wfPanel}
+  \wftext{214}{212}{\color{wfInk}\wfhead{\reporttext{Schedule one branch}{选择一个研究分支}}}
+  \wftext{214}{199.5}{\color{wfMuted}\reporttext{Factors first, then use prior feedback}{首轮改因子，此后依据已有反馈调度}}
 
-  \put(22,162){\framebox(164,24){\shortstack{%
-    \textbf{\reporttext{Propose a factor}{提出因子假设}}\\
-    \reporttext{Reuse the accepted predictor}{复用已采纳的预测模型}}}}
-  \put(207,162){\framebox(164,24){\shortstack{%
-    \textbf{\reporttext{Propose a model}{提出模型假设}}\\
-    \reporttext{Reuse the accepted factors}{复用已采纳的因子}}}}
-  \put(104,162){\line(0,-1){5}}
-  \put(289,162){\line(0,-1){5}}
-  \put(104,157){\line(1,0){185}}
-  \put(196,157){\workflowdown{7}}
+  \put(296,192){\line(0,-1){5}}
+  \put(102,187){\line(1,0){194}}
+  \put(102,187){\wfdown{7}}
+  \put(296,187){\wfdown{7}}
 
-  \put(51,132){\framebox(290,18){%
-    \reporttext{\textbf{Co-STEER} implements, tests and repairs candidate code}%
-               {\textbf{Co-STEER} 生成、执行并修正候选代码}}}
-  \put(196,132){\workflowdown{9}}
-  \put(51,105){\framebox(290,18){%
-    \reporttext{\textbf{Qlib} fits the predictor and runs the 2016 feedback backtest}%
-               {\textbf{Qlib} 拟合预测模型，并在2016年反馈期回测}}}
-  \put(196,105){\workflowdown{9}}
+  % The two tints distinguish what changes; the tuple makes inheritance explicit.
+  \wfrect{20}{144}{165}{36}{wfFactorTint}
+  \wfrect{20}{144}{2.2}{36}{wfFactor}
+  \wftext{29}{169}{\color{wfFactor}\wfhead{\reporttext{Factor proposal}{因子提案}}}
+  \wfrighttext{177}{169}{\color{wfFactor}\wfmath{(F',M)}}
+  \wftext{29}{153}{\color{wfInk}\reporttext{Add factors and refit the predictor}{追加因子，沿用原预测器重新拟合}}
+  \wfrect{205}{144}{177}{36}{wfModelTint}
+  \wfrect{205}{144}{2.2}{36}{wfModel}
+  \wftext{214}{169}{\color{wfModel}\wfhead{\reporttext{Predictor proposal}{预测模型提案}}}
+  \wfrighttext{374}{169}{\color{wfModel}\wfmath{(F,M')}}
+  \wftext{214}{153}{\color{wfInk}\reporttext{Fit a new model to the retained factors}{保留有序因子，拟合新的预测模型}}
 
-  \put(38,60){\framebox(316,36){\shortstack{%
-    \textbf{\reporttext{Compare the scored candidate with its parent}{比较实际评分的候选组合与父组合}}\\
-    \reporttext{The agent asks its LLM to prioritize annualized excess return after costs}{同一研究智能体调用底层 LLM，优先比较扣费后年化超额收益}\\
-    \reporttext{and consider IC and maximum drawdown of excess returns}{结合IC和超额收益最大回撤作出决定}}}}
-  \put(196,60){\line(0,-1){5}}
-  \put(104,55){\line(1,0){185}}
-  \put(104,55){\workflowdown{7}}
-  \put(289,55){\workflowdown{7}}
+  \put(296,144){\line(0,-1){5}}
+  \put(102,139){\line(1,0){194}}
+  \put(102,144){\wfdown{12}}
 
-  \put(22,24){\framebox(164,24){\shortstack{%
-    \textbf{\reporttext{Accept}{采纳}}\\
-    \reporttext{Adopt the scored combination}{更新为本轮获采纳的组合}}}}
-  \put(207,24){\framebox(164,24){\shortstack{%
-    \textbf{\reporttext{Reject}{拒绝}}\\
-    \reporttext{Keep the previous combination}{保留之前获采纳的组合}}}}
-  \put(104,24){\line(0,-1){16}}
-  \put(289,24){\line(0,-1){16}}
+  % The common execution lane is shared by both proposal types.
+  \wfrect{20}{106}{362}{26}{wfPanel}
+  \wftext{29}{124}{\color{wfInk}\wfhead{Co-STEER}}
+  \wftext{29}{113}{\color{wfMuted}\reporttext{Generate, run and repair code}{生成、执行并修正候选代码}}
+  \put(173,119){\wfright{25}}
+  \wftext{214}{124}{\color{wfInk}\wfhead{Qlib}}
+  \wftext{214}{113}{\color{wfMuted}\reporttext{Fit on training data, backtest on 2016 data}{训练期拟合，2016年反馈期回测}}
+  \put(296,106){\wfdown{9}}
+
+  % Score the candidate against the same parent, then update or preserve state.
+  \wfrect{20}{60}{362}{37}{wfPanel}
+  \wfrect{20}{60}{2.2}{37}{wfInk}
+  \wftext{29}{88}{\color{wfInk}\wfhead{\reporttext{Agent compares candidate and parent}{研究智能体评审候选组合与父组合}}}
+  \wfrighttext{374}{88}{\color{wfMuted}\reporttext{Qwen or GLM backend}{Qwen 或 GLM 后端}}
+  \wftext{29}{76}{\color{wfMuted}\wfkey{\reporttext{Priority}{优先比较}}}
+  \wftext{90}{76}{\color{wfInk}\reporttext{Annualized excess return after costs}{扣费后年化超额收益}}
+  \wftext{29}{65.5}{\color{wfMuted}\wfkey{\reporttext{Also assess}{同时考察}}}
+  \wftext{90}{65.5}{\color{wfInk}\reporttext{IC and maximum drawdown of excess returns}{IC 与超额收益最大回撤}}
+  \put(201,60){\line(0,-1){5}}
+  \put(102,55){\line(1,0){194}}
+  \put(102,55){\wfdown{7}}
+  \put(296,55){\wfdown{7}}
+
+  \wfrect{20}{46.8}{165}{1.2}{wfFactor}
+  \wftext{29}{38}{\color{wfFactor}\wfhead{\reporttext{Accept}{采纳}}}
+  \wftext{29}{25}{\color{wfInk}\reporttext{Adopt the scored combination}{更新为本轮获采纳的组合}}
+  \wfrect{205}{46.8}{177}{1.2}{wfMuted}
+  \wftext{214}{38}{\color{wfInk}\wfhead{\reporttext{Reject}{拒绝}}}
+  \wftext{214}{25}{\color{wfInk}\reporttext{Keep the accepted combination $(F,M)$}{保留已采纳的组合 $(F,M)$}}
 \end{picture}%
-}
+}%
 \endgroup

@@ -14,7 +14,8 @@
   \setCJKmainfont[AutoFakeBold=2]{gbsn00lp.ttf}
   \setCJKmonofont{gbsn00lp.ttf}
 }
-\usepackage{booktabs,tabularx,graphicx}
+\usepackage{booktabs,tabularx,multirow,graphicx}
+\usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
 % Allow the experiment tables and curves to share a page with the text that discusses them.
@@ -44,12 +45,8 @@
 
 
 \begin{abstract}
-本文在同一项选股任务中运行同一个研究智能体，两次运行仅切换其底层大语言模型（LLM），分别采用 Qwen3.8-27B 和 GLM-5.3-Flash。两次实验均以沪深300历史成分股为研究对象，从20个价量因子和一个 LightGBM 预测器出发，分别搜索只改因子、只改预测器和两者均可调整的方案。我们将各组获选方案冻结，与无需调用 LLM 的固定基线在2017年1月至2020年7月的869个交易日上比较。两次联合搜索都把此前获采纳的因子交给了新的循环神经网络预测器。在使用 Qwen 的运行中，智能体随后沿用这个网络架构检验了一个新因子。两次运行均以联合组的日均秩信息系数（Rank IC）最高，Qwen 为0.0389，GLM 为0.0499，共同基线为0.0299。在目标持股数为50只的组合中，GLM 联合组还取得了最高的扣费后复合年化收益率（21.37\%）和最浅的最大回撤（$-26.82$\%）。在 Qwen 后端的四组实验中，仅模型组的扣费后年化收益最高（14.68\%）。这些结果来自每种底层 LLM 和搜索设置组合下的一次搜索。
-
-\par\noindent 项目代码见 \url{https://github.com/koenshen/RD-Agent}。
+本文在同一项选股任务中运行同一个研究智能体，两次运行仅切换其底层大语言模型（LLM），分别采用 Qwen3.8-27B 和 GLM-5.3-Flash。两次实验均以沪深300历史成分股为研究对象，从20个价量因子和一个 LightGBM 预测器出发，分别搜索只改因子、只改预测器和两者均可调整的方案。我们将各组获选方案冻结，与无需调用 LLM 的固定基线在2017年1月至2020年7月的869个交易日上比较。两次联合搜索都把此前获采纳的因子交给了新的循环神经网络预测器。在使用 Qwen 的运行中，智能体随后沿用这个网络架构检验了一个新因子。两次运行均以联合组的日均秩信息系数（Rank IC）最高，Qwen 为0.0389，GLM 为0.0499，共同基线为0.0299。在目标持股数为50只的组合中，GLM 联合组还取得了最高的扣费后复合年化收益率（21.37\%）和最浅的最大回撤（$-26.82$\%）。在 Qwen 后端的四组实验中，仅模型组的扣费后年化收益最高（14.68\%）。这些结果来自每种底层 LLM 和搜索设置组合下的一次搜索。项目代码见 \url{https://github.com/koenshen/RD-Agent}。
 \end{abstract}
-
-\noindent\textbf{关键词}\quad 大语言模型智能体\quad 量化因子\quad 收益预测\quad 沪深300\quad 联合优化
 
 \section{引言}
 在当天可选的股票中，哪些股票在接下来同一段时间里的收益会更高？这是每个交易日选股时都要回答的横截面预测问题。即使对指数走势判断准确，个股的收益排序也可能排错。本文研究沪深300历史成分股的这一排序问题。预测器在每个信号日收盘时为当日可选股票打分，我们再将分数的排序与实际收益的排序比较。这里的收益从信号日的下一个交易日收盘算至再下一个交易日收盘。
@@ -87,11 +84,11 @@ Co-STEER 先在训练期的调试样本上检查候选方案。索引未对齐�
 
 \section{实验设计}
 \paragraph{数据与时间划分。}
-我们根据每个交易日沪深300的历史成分股名单，从 Qlib 中选取观测样本。六个日频字段包括复权开盘价、最高价、最低价、收盘价、成交量及复权因子。研究期面板覆盖574个股票代码，共715,522条股票日记录，其中2007年的数据用于滚动因子的预热。在675,743条记录中，六个字段均有观测值。原始数据中的缺失值保留到预处理环节。调试样本包含100只股票，数据取自训练期中的2013至2014年。
-
-对于信号日 $t$ 形成的评分，其收益标签为 $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$，其中 $C$ 为复权收盘价，时间下标按交易日计。为使计算各窗口标签所需的价格均落在同一窗口内，我们剔除每个窗口的最后两个信号日。表~\ref{tab:dates} 列出实际可用的信号日期。收益预测器使用2015年的数据决定何时停止训练。智能体使用单独划出的2016年数据在候选策略中作出选择。
+我们根据每个交易日沪深300的历史成分股名单，从 Qlib 中选取观测样本。六个日频字段包括复权开盘价、最高价、最低价、收盘价、成交量及复权因子。研究期面板覆盖574个股票代码，共715,522条股票日记录，其中2007年的数据用于滚动因子的预热。在675,743条记录中，六个字段均有观测值。原始数据中的缺失值保留到预处理环节。调试样本包含100只股票，数据取自训练期中的2013至2014年。表~\ref{tab:dates} 列出实际可用的信号日期。
 
 \input{tables/dates.tex}
+
+对于信号日 $t$ 形成的评分，其收益标签为 $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$，其中 $C$ 为复权收盘价，时间下标按交易日计。为使计算各窗口标签所需的价格均落在同一窗口内，我们剔除每个窗口的最后两个信号日。收益预测器使用2015年的数据决定何时停止训练。智能体使用单独划出的2016年数据在候选策略中作出选择。
 
 \paragraph{四组实验设置。}
 各组均以 Alpha20 和 LightGBM 为起点。Alpha20 包含20个根据行情构造的特征，其中一例是用当日最高价与最低价之差除以开盘价。LightGBM 是梯度提升树预测器~\citep{lightgbm}，本实验将最大树深设为8。特征的稳健标准化参数在训练窗口上拟合。固定基线沿用初始配置。仅因子组可以增加因子，同时保留 LightGBM。仅模型组可以设计新的预测器，同时固定 Alpha20。联合组则按前述继承规则，在每轮调整因子或模型中的一项。
@@ -159,7 +156,7 @@ Qwen 运行中以 28 个因子训练的 GRU 在该次运行的四组实验中取
 在两种底层 LLM 设置下，同一个研究智能体都选出了用前轮已采纳特征训练新预测器的联合策略。Qwen 的记录还显示了反向复用。为检验新因子，程序沿用已采纳的预测器并重新拟合权重。在独立测试期中，GLM 联合组的组合表现最好，而 GLM 仅模型组的复合年化收益率在八次评估中最低。每项观察都来自相同时间预算下的一次实际搜索。各次搜索选出的特征及在这些特征上训练的预测器均可能不同。若要分别检验两者的贡献，需要把每个预测器在另一次运行选出的特征集上也训练一次。本文观察到的差距反映了各获选策略在本次预算和测试窗口下的表现。若要估计底层 LLM 在多次搜索中的总体影响，还需要重复实验。
 
 \paragraph{实验复核。}
-Qwen 和 GLM 搜索的冻结清单分别记录了代码版本 \texttt{fc4173b} 和 \texttt{380adce}。版本 \texttt{39760c6} 将独立回测的 YAML 解析器与 Qlib 所用的解析器统一，使 GLM 仅模型组能够读取冻结配置中以科学计数法表示的正则化参数。两个联合组的逐轮决策均记录在各自运行目录的 \texttt{rounds.json} 中，运行编号分别为 \texttt{run-np\_1317a}（Qwen）和 \texttt{run-ctxg30uj}（GLM）。从项目根目录出发，Qwen 和 GLM 的输出目录分别为 \nolinkurl{git_ignore_folder} 和 \nolinkurl{git_ignore_folder_glm5_3_flash}。两个目录各自的 \nolinkurl{frozen/} 保存了获选因子和模型源码。表~\ref{tab:holdout}和表~\ref{tab:transfer}的数据来自各输出目录的评估汇总 \nolinkurl{evaluation/metrics.csv} 和冻结方案的反馈期分数。图~\ref{fig:nav}使用两份 \nolinkurl{evaluation/curves.csv} 中的逐日序列。
+两个联合组的逐轮决策均记录在各自运行目录的 \texttt{rounds.json} 中，运行编号分别为 \texttt{run-np\_1317a}（Qwen）和 \texttt{run-ctxg30uj}（GLM）。从项目根目录出发，Qwen 和 GLM 的输出目录分别为 \nolinkurl{git_ignore_folder} 和 \nolinkurl{git_ignore_folder_glm5_3_flash}。两个目录各自的 \nolinkurl{frozen/} 保存了获选因子和模型源码。表~\ref{tab:holdout}和表~\ref{tab:transfer}的数据来自各输出目录的评估汇总 \nolinkurl{evaluation/metrics.csv} 和冻结方案的反馈期分数。图~\ref{fig:nav}使用两份 \nolinkurl{evaluation/curves.csv} 中的逐日序列。
 
 课程实现基于微软的 \href{https://github.com/microsoft/RD-Agent}{RD-Agent}。仓库中的 \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/developer/joint.py}{\nolinkurl{joint.py}} 记录因子与模型的交接逻辑，\href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/developer/feedback.py}{\nolinkurl{feedback.py}} 实现采纳判定，\href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/experiment/csi300_protocol.py}{\nolinkurl{csi300_protocol.py}} 定义时间划分。行情面板的导出摘要见 \nolinkurl{data_summary.json}。
 

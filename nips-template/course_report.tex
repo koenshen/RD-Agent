@@ -10,8 +10,9 @@
   \usepackage{fontspec}
   \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
 \fi
-\usepackage{booktabs,tabularx}
+\usepackage{booktabs,tabularx,multirow}
 \usepackage{graphicx}
+\usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \usepackage{url}
 % Allow the experiment tables and curves to share a page with the text that discusses them.
@@ -35,12 +36,8 @@ with a Large Language Model Agent}
 \maketitle
 
 \begin{abstract}
-We run the same research agent on a stock selection task, changing only its underlying large language model (LLM) from Qwen3.8-27B to GLM-5.3-Flash. For historical CSI 300 constituents, each experiment starts with 20 price--volume factors and a LightGBM predictor. With each LLM backend, the agent can search over the factors, the predictor, or both. We compare the frozen strategies with a baseline that uses no LLM over 869 trading days from January 2017 through July 2020. Both joint searches passed accepted factors to a new recurrent predictor. In the Qwen run, the agent then reused that architecture to evaluate another factor. Joint search produced the strongest mean daily rank information coefficient (Rank IC) in each run, reaching 0.0389 for Qwen and 0.0499 for GLM against 0.0299 for the common baseline. With a target portfolio of 50 holdings, the joint strategy from the GLM run also achieved the highest after-cost compound annual growth rate (21.37\%) and the shallowest maximum drawdown ($-26.82$\%). Within the Qwen run, model-only search earned the highest after-cost annual return (14.68\%). These results describe the strategies selected in one search per backend and condition.
-
-The project code is available at \url{https://github.com/koenshen/RD-Agent}.
+We run the same research agent on a stock selection task, changing only its underlying large language model (LLM) from Qwen3.8-27B to GLM-5.3-Flash. For historical CSI 300 constituents, each experiment starts with 20 price--volume factors and a LightGBM predictor. With each LLM backend, the agent can search over the factors, the predictor, or both. We compare the frozen strategies with a baseline that uses no LLM over 869 trading days from January 2017 through July 2020. Both joint searches passed accepted factors to a new recurrent predictor. In the Qwen run, the agent then reused that architecture to evaluate another factor. Joint search produced the strongest mean daily rank information coefficient (Rank IC) in each run, reaching 0.0389 for Qwen and 0.0499 for GLM against 0.0299 for the common baseline. With a target portfolio of 50 holdings, the joint strategy from the GLM run also achieved the highest after-cost compound annual growth rate (21.37\%) and the shallowest maximum drawdown ($-26.82$\%). Within the Qwen run, model-only search earned the highest after-cost annual return (14.68\%). These results describe the strategies selected in one search per backend and condition. Project code is available at \url{https://github.com/koenshen/RD-Agent}.
 \end{abstract}
-
-\noindent\textbf{Keywords}\quad Language model agent, quantitative factors, return prediction, CSI 300, joint optimization.
 
 \section{Introduction}
 Each trading day, a stock selector faces a cross-sectional forecasting problem. Among the stocks eligible today, which will earn higher returns over the same future interval? A forecast of the index can be correct even when the individual stocks are ordered poorly. We study this ordering for the historical constituents of China's CSI 300 index. At the close of each signal date, the predictor assigns a score to each eligible stock. We evaluate the ordering against returns from the following close to the close one trading session later.
@@ -78,11 +75,11 @@ At the end of search, the ordered factor definitions, predictor source, and trai
 
 \section{Experimental design}
 \paragraph{Data and temporal separation.}
-We used the historical membership of the CSI 300 on each trading date to select observations from Qlib. The six daily fields were adjusted open, high, low, and close prices, volume, and the price adjustment factor. The research panel contains 715,522 constituent-day records across 574 identifiers, including 2007 as warm-up for rolling factors. All six fields are present on 675,743 records. Missing source observations remain missing until preprocessing. The debug sample contains 100 stocks drawn from the 2013--2014 portion of the training period.
-
-For a score formed on date $t$, the label is $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$, where $C$ is adjusted close and the subscripts denote trading sessions. We remove the last two signal dates of each interval so the prices needed for its labels stay inside the same interval. Table~\ref{tab:dates} gives the effective signal dates. The return predictors used the 2015 interval for early stopping. With either backend, the agent used the separate 2016 interval to choose among proposed strategies.
+We used the historical membership of the CSI 300 on each trading date to select observations from Qlib. The six daily fields were adjusted open, high, low, and close prices, volume, and the price adjustment factor. The research panel contains 715,522 constituent-day records across 574 identifiers, including 2007 as warm-up for rolling factors. All six fields are present on 675,743 records. Missing source observations remain missing until preprocessing. The debug sample contains 100 stocks drawn from the 2013--2014 portion of the training period. Table~\ref{tab:dates} gives the effective signal dates.
 
 \input{tables/dates.tex}
+
+For a score formed on date $t$, the label is $y_{i,t}=C_{i,t+2}/C_{i,t+1}-1$, where $C$ is adjusted close and the subscripts denote trading sessions. We remove the last two signal dates of each interval so the prices needed for its labels stay inside the same interval. The return predictors used the 2015 interval for early stopping. With either backend, the agent used the separate 2016 interval to choose among proposed strategies.
 
 \paragraph{Four conditions.}
 All conditions start with Alpha20, a set of 20 market-derived features, and a LightGBM gradient-boosted tree predictor with maximum tree depth eight \citep{lightgbm}. One example of an initial feature is the daily high--low range divided by the opening price. Robust feature normalization is fitted on the training window. The baseline retains this starting specification. Factor-only search can add factors while retaining LightGBM. Model-only search can design predictors with Alpha20 held fixed. Joint search can change either side subject to the inheritance rules above.
@@ -150,7 +147,7 @@ Rank IC gives every eligible stock a place in the daily ordering. The trading ru
 Under each LLM backend, the same agent produced a joint strategy whose new predictor used previously accepted features. The Qwen trace also documents reuse in the other direction, when its accepted predictor was refitted to test a new factor. The GLM joint strategy delivered the strongest holdout portfolio, while its model-only strategy produced the lowest CAGR of the eight evaluations. Each observation represents one realized search under a common time budget. The trials varied in both the features retained and the predictor trained on them. Isolating those contributions would require fitting each predictor on the other run's feature set. The observed gaps describe the selected strategies under this budget and holdout. Estimating a general effect of the LLM backend would require repeated searches.
 
 \paragraph{Reproducibility.}
-The Qwen and GLM search manifests record revisions \texttt{fc4173b} and \texttt{380adce}, respectively. Revision \texttt{39760c6} aligned the holdout YAML reader with Qlib's parser so the GLM model-only run could read its frozen regularization setting in scientific notation. Joint decision histories are recorded in \texttt{rounds.json} for runs \texttt{run-np\_1317a} (Qwen) and \texttt{run-ctxg30uj} (GLM). Relative to the project root, the output directories are \nolinkurl{git_ignore_folder} for Qwen and \nolinkurl{git_ignore_folder_glm5_3_flash} for GLM. Each contains the selected factors and model source under \nolinkurl{frozen/}. Tables~\ref{tab:holdout} and~\ref{tab:transfer} use each root's evaluation summary \nolinkurl{evaluation/metrics.csv} and frozen feedback scores. Figure~\ref{fig:nav} uses the daily series in the two \nolinkurl{evaluation/curves.csv} files.
+Joint decision histories are recorded in \texttt{rounds.json} for runs \texttt{run-np\_1317a} (Qwen) and \texttt{run-ctxg30uj} (GLM). Relative to the project root, the output directories are \nolinkurl{git_ignore_folder} for Qwen and \nolinkurl{git_ignore_folder_glm5_3_flash} for GLM. Each contains the selected factors and model source under \nolinkurl{frozen/}. Tables~\ref{tab:holdout} and~\ref{tab:transfer} use each root's evaluation summary \nolinkurl{evaluation/metrics.csv} and frozen feedback scores. Figure~\ref{fig:nav} uses the daily series in the two \nolinkurl{evaluation/curves.csv} files.
 
 The implementation builds on Microsoft's \href{https://github.com/microsoft/RD-Agent}{RD-Agent}. In the course repository, \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/developer/joint.py}{\nolinkurl{joint.py}} records how factors and models are handed off, \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/developer/feedback.py}{\nolinkurl{feedback.py}} implements the acceptance decision, and \href{https://github.com/koenshen/RD-Agent/blob/fc4173b/rdagent/scenarios/qlib/experiment/csi300_protocol.py}{\nolinkurl{csi300_protocol.py}} defines the date splits. The panel export is summarized in \nolinkurl{data_summary.json}.
 
