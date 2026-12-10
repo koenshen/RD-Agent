@@ -14,16 +14,16 @@
 \usepackage{graphicx}
 \usepackage[hidelinks]{hyperref}
 \usepackage{url}
-\hypersetup{pdftitle={Automated Quantitative Research on CSI 300 Stocks with a Language Model Agent for Joint Optimization of Factors and Return Predictors}, pdfauthor={Financial Technology and Large Language Models}, pdfsubject={Final course project}}
+\hypersetup{pdftitle={Automated Quantitative Research on CSI 300 Stocks with a Language Model Agent for Joint Optimization of Factors and Return Predictors}, pdfauthor={Haiming Zhu, Changhua Zhou, Ningke Li, Ancheng Xu, Jinzheng Li}, pdfsubject={Final course project}}
 
-% This is a course project. Keep the supplied layout and identify the course in the notice.
 \makeatletter
-\renewcommand{\@noticestring}{Final course project in Financial Technology and Large Language Models, December 2026.}
+\renewcommand{\@notice}{}
 \makeatother
 \title{Automated Quantitative Research on CSI 300 Stocks\\
 with a Language Model Agent for Joint Optimization\\
 of Factors and Return Predictors}
-\author{Financial Technology and Large Language Models}
+\author{Haiming Zhu\textsuperscript{1}, Changhua Zhou\textsuperscript{1}, Ningke Li\textsuperscript{1}, Ancheng Xu\textsuperscript{1}, Jinzheng Li\textsuperscript{1}\\
+  \textsuperscript{1}Financial Technology Group 26, Fudan University}
 \date{}
 
 \begin{document}
@@ -31,6 +31,7 @@ of Factors and Return Predictors}
 
 \begin{abstract}
 Can a language model agent improve a stock selection strategy by revising both its inputs and its predictor? We evaluated four strategies on historical constituents of China's CSI 300 index. All started with 20 price--volume factors and a LightGBM predictor. We compared the fixed baseline with three conditions that let the same agent revise factors alone, the predictor alone, or both. In the joint condition, Qwen3.8-27B added seven features, trained a recurrent predictor on all 27 inputs, and then reused that architecture to evaluate an eighth feature. On a holdout spanning 869 trading days, joint search achieved the highest mean daily rank information coefficient (Rank IC), 0.0389, compared with 0.0299 for the baseline. Model-only search achieved the highest after-cost portfolio compound annual growth rate (14.68\%) and the shallowest maximum drawdown ($-31.31$\%). The decision trace also revealed a discrepancy between a proposed factor replacement and the feature addition that was actually scored.
+The project code is available at \url{https://github.com/koenshen/RD-Agent}.
 \end{abstract}
 
 \section{Introduction}

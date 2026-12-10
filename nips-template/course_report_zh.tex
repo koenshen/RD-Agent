@@ -16,11 +16,11 @@
 \usepackage{booktabs,tabularx,graphicx}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
-\hypersetup{pdftitle={面向沪深300成分股的自动化量化研究——基于大语言模型智能体的因子与收益预测模型联合优化},pdfauthor={金融科技 LLM 课程},pdflang={zh-CN}}
+\hypersetup{pdftitle={面向沪深300成分股的自动化量化研究——基于大语言模型智能体的因子与收益预测模型联合优化},pdfauthor={朱海明，周长华，李凝珂，许岸城，李金正},pdflang={zh-CN}}
 \renewcommand{\figurename}{图}
 \renewcommand{\tablename}{表}
 \makeatletter
-\renewcommand{\@noticestring}{金融科技 LLM 课程期末报告，2026 年 12 月。}
+\renewcommand{\@notice}{}
 \makeatother
 % Localize the NeurIPS abstract heading, preserving its layout.
 \usepackage{etoolbox}
@@ -28,7 +28,8 @@
 \linespread{1.16}
 \title{面向沪深300成分股的自动化量化研究\\
 {\large ——基于大语言模型智能体的因子与收益预测模型联合优化}}
-\author{金融科技 LLM 课程}
+\author{朱海明\textsuperscript{1}，周长华\textsuperscript{1}，李凝珂\textsuperscript{1}，许岸城\textsuperscript{1}，李金正\textsuperscript{1}\\[0.4ex]
+  \normalfont\textsuperscript{1}金融科技第26小组，复旦大学}
 \date{}
 
 \begin{document}
@@ -37,6 +38,7 @@
 
 \begin{abstract}
 本文构建了一个面向沪深300历史成分股的量化研究流程。智能体根据已有实验提出因子或预测模型，生成代码，并用回测反馈决定是否采纳。以20个基础因子和LightGBM为共同起点，我们设置固定基线、仅优化因子、仅优化模型和联合优化四组实验。联合组最终保留8个新增因子和一个单向GRU。在869个交易日的独立测试中，联合组日均Rank IC达到0.0389，四组最高。仅优化模型组取得最高的扣费后组合年化收益（14.68\%）和最浅的最大回撤（\ensuremath{-}31.31\%）。采用跨轮复用的方案在本次样本外排序上领先，持仓组合的收益与风险还取决于排序如何转化为交易。
+\par\noindent 项目代码见 \url{https://github.com/koenshen/RD-Agent}。
 \end{abstract}
 
 \noindent\textbf{关键词}\quad 大语言模型智能体\quad 量化因子\quad 收益预测\quad 沪深300\quad 联合优化
