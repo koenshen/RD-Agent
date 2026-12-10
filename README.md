@@ -54,6 +54,13 @@ The two baseline runs had identical daily after-cost returns and net asset value
 | GLM | Model only | 20 | 0.0323 | 0.0291 | 10.91% | 0.96% | −34.31% |
 | GLM | Joint | 25 | **0.0434** | **0.0499** | **21.37%** | **9.24%** | **−26.82%** |
 
+The original holdout exports are available below. In the daily CSVs, `net_return` is the portfolio’s daily return after trading costs, `net_nav` is its cumulative net asset value starting from one unit of wealth, and `benchmark_return` is the daily CSI 300 return.
+
+| LLM backend | Four-group metrics | Daily returns and NAV | Return curves | Completion record |
+| --- | --- | --- | --- | --- |
+| Qwen3.8-27B | [metrics.csv](results/qwen/metrics.csv) | [curves.csv](results/qwen/curves.csv) | [curves.png](results/qwen/curves.png) | [complete.json](results/qwen/complete.json) |
+| GLM-5.3-Flash | [metrics.csv](results/glm/metrics.csv) | [curves.csv](results/glm/curves.csv) | [curves.png](results/glm/curves.png) | [complete.json](results/glm/complete.json) |
+
 ![After-cost portfolio net asset value over the independent test. The upper panel shows the Qwen run and the lower panel shows the GLM run. Both use the same dates, scale, fixed baseline and CSI 300 benchmark.](docs/images/csi300-holdout-nav.png)
 
 Starting from one unit of wealth, the joint portfolios finished at **1.5851 with Qwen** and **1.9502 with GLM**, versus **1.5395** for the baseline and **1.4136** for the index. In the Qwen run, joint search ranked stocks most accurately, yet model-only search earned more. Rank IC covers all eligible stocks, while portfolio growth depends on the returns of the stocks actually held and the cost of trading them. These results describe one search per backend and condition on one holdout window.
