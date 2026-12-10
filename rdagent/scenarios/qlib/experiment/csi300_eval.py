@@ -183,6 +183,14 @@ def _recompute_features(bundle: Path, manifest: dict, daily_pv: Path, workspace:
     combined.to_parquet(workspace / "combined_factors_df.parquet")
 
 
+def _load_strategy(path: Path) -> dict:
+    """Read the rendered strategy with the same safe YAML parser as Qlib's qrun."""
+    from ruamel.yaml import YAML
+
+    with path.open(encoding="utf-8") as stream:
+        return YAML(typ="safe", pure=True).load(stream)
+
+
 def _train_in_worker() -> None:
     """Run Qlib's standard task trainer and read only the recorder returned by this fit."""
     import random
@@ -190,13 +198,12 @@ def _train_in_worker() -> None:
     import numpy as np
     import pandas as pd
     import qlib
-    import yaml
     from qlib.model.trainer import task_train
 
     random.seed(SEED)
     np.random.seed(SEED)
     sys.path.insert(0, str(Path.cwd()))  # GeneralPTNN imports the frozen model.model_cls.
-    config = yaml.safe_load(Path("strategy.yaml").read_text())
+    config = _load_strategy(Path("strategy.yaml"))
     qlib.init(**config["qlib_init"])
     rec = task_train(config["task"], experiment_name="csi300_holdout")
     returns = rec.load_object("portfolio_analysis/report_normal_1day.pkl")

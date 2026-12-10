@@ -1,3 +1,4 @@
 # Requirements for test.
 coverage
 pytest
+ruamel.yaml  # Qlib qrun strategy parser used by the holdout worker

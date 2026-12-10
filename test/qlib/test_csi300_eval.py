@@ -188,14 +188,13 @@ def test_final_replay_resumes_only_finished_groups_with_matching_inputs(tmp_path
     "model_template/conf_sota_factors_model.yaml",
 ])
 def test_final_worker_uses_frozen_template_and_new_split(tmp_path, monkeypatch, template):
-    import yaml
     from pathlib import Path
 
     candidate = _candidate(tmp_path)
     candidate.experiment_workspace.file_dict["config.yaml"] = (Path(ev.__file__).parent / template).read_text()
     candidate.joint_run_env = dict(
         feature_expressions="['$close']", feature_names="['base']", n_epochs="2", lr="0.001",
-        early_stop="1", batch_size="4", weight_decay="0.0001", num_features="1",
+        early_stop="1", batch_size="4", weight_decay="1e-05", num_features="1",
         dataset_cls="DatasetH", test_start="2016-01-01", test_end="2016-12-31",
     )
     path = ev.freeze_candidate(tmp_path, "baseline", candidate)
@@ -210,10 +209,12 @@ def test_final_worker_uses_frozen_template_and_new_split(tmp_path, monkeypatch, 
     monkeypatch.setattr(ev.subprocess, "run", lambda *a, **kw: None)
     provider = tmp_path / "provider"
     ev._run_group(tmp_path, "baseline", work, manifest, provider, dates)
-    cfg = yaml.safe_load((work / "strategy.yaml").read_text())
+    cfg = ev._load_strategy(work / "strategy.yaml")
     assert cfg["qlib_init"]["provider_uri"] == str(provider)
     assert str(cfg["task"]["dataset"]["kwargs"]["segments"]["test"][0]) == dates["test_start"]
     assert str(cfg["port_analysis_config"]["backtest"]["end_time"]) == dates["test_end"]
     assert cfg["port_analysis_config"]["strategy"]["kwargs"]["topk"] == 50
     assert cfg["task"]["model"]["kwargs"]["seed"] == 42
+    if cfg["task"]["model"]["class"] == "GeneralPTNN":
+        assert cfg["task"]["model"]["kwargs"]["weight_decay"] == 1e-5
     assert "infer_processors" in cfg["data_handler_config"]
