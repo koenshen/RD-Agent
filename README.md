@@ -2,7 +2,7 @@
 
 **Financial Technology Group 26, Fudan University**
 
-[English report](nips-template/course_report.pdf) · [中文报告](nips-template/course_report_zh.pdf) · [English presentation slides](nips-template/presentations/) · [Run the study](#run-the-study)
+[English report](nips-template/course_report.pdf) · [中文报告](nips-template/course_report_zh.pdf) · [English presentation slides](nips-template/presentations/CSI300-Group26.pptx) · [Run the study](#run-the-study)
 
 ## Abstract
 
