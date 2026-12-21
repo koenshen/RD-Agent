@@ -1,10 +1,10 @@
 \begin{table}[!htbp]
 \centering\small
-\caption{\reporttext{Frozen strategies on the January 2017--July 2020 holdout. IC and Rank IC are daily means. Net CAGR and maximum drawdown (MDD) describe the portfolio. Excess return is annualized relative to the CSI 300. Bold marks the most favorable value across both runs.}{冻结策略在2017年1月至2020年7月独立测试期的表现。IC与Rank IC均为日均值。净组合年化与最大回撤按扣费后组合净值计算，年化超额收益以沪深300为基准。粗体表示两次运行中的最优值。}}
+\caption{\reporttext{Frozen strategies on the January 2017--July 2020 holdout. IC and Rank IC are daily means. Net CAGR and maximum drawdown (MDD) describe the portfolio. Excess return is annualized relative to the CSI 300. Bold marks the most favorable value across both runs.}{各组策略在2017年1月至2020年7月独立测试期的表现。IC与Rank IC均为日均值。组合年化收益率与最大回撤按扣费后组合净值计算，年化超额收益以沪深300为基准。粗体表示所有方案中的最优值。}}
 \label{tab:holdout}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccccc@{}}\toprule
-\reporttext{LLM backend}{底层 LLM} & \reporttext{Condition}{组别} & \reporttext{Inputs}{输入列} & IC & Rank IC & \reporttext{Net CAGR}{净组合年化} & \reporttext{Excess}{年化超额} & \reporttext{NAV MDD}{净值最大回撤}\\\midrule
+\reporttext{LLM backend}{语言模型} & \reporttext{Condition}{组别} & \reporttext{Inputs}{输入列} & IC & Rank IC & \reporttext{Net CAGR}{组合年化} & \reporttext{Excess}{年化超额} & \reporttext{NAV MDD}{最大回撤}\\\midrule
 \reporttext{None}{无} & \reporttext{Baseline}{基线} & 20 & 0.0299 & 0.0299 & 13.33\% & 3.03\% & $-35.98$\%\\\midrule
 \multirow{3}{*}{Qwen} & \reporttext{Factor only}{仅因子} & 22 & 0.0332 & 0.0350 & 13.89\% & 3.53\% & $-32.84$\%\\
  & \reporttext{Model only}{仅模型} & 20 & 0.0423 & 0.0367 & 14.68\% & 4.04\% & $-31.31$\%\\

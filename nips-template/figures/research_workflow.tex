@@ -38,12 +38,12 @@
   % Incumbent and scheduler: a left-to-right handoff before the split.
   \wfrect{20}{192}{156}{30}{wfPanel}
   \wfrect{20}{192}{2.2}{30}{wfInk}
-  \wftext{29}{212}{\color{wfInk}\wfhead{\reporttext{Accepted strategy}{当前获采纳的组合}}}
+  \wftext{29}{212}{\color{wfInk}\wfhead{\reporttext{Accepted strategy}{当前方案}}}
   \wftext{29}{199.5}{\color{wfMuted}\reporttext{Factor set $F$ and predictor $M$}{因子集 $F$ 与预测器 $M$}}
   \put(179,207){\wfright{23}}
   \wfrect{205}{192}{177}{30}{wfPanel}
-  \wftext{214}{212}{\color{wfInk}\wfhead{\reporttext{Schedule one branch}{选择一个研究分支}}}
-  \wftext{214}{199.5}{\color{wfMuted}\reporttext{Factors first, then use prior feedback}{首轮改因子，此后依据已有反馈调度}}
+  \wftext{214}{212}{\color{wfInk}\wfhead{\reporttext{Choose what to change}{确定本轮改动}}}
+  \wftext{214}{199.5}{\color{wfMuted}\reporttext{Factors first, then use prior feedback}{首轮改因子，此后参考历次反馈}}
 
   \put(296,192){\line(0,-1){5}}
   \put(102,187){\line(1,0){194}}
@@ -60,7 +60,7 @@
   \wfrect{205}{144}{2.2}{36}{wfModel}
   \wftext{214}{169}{\color{wfModel}\wfhead{\reporttext{Predictor proposal}{预测模型提案}}}
   \wfrighttext{374}{169}{\color{wfModel}\wfmath{(F,M')}}
-  \wftext{214}{153}{\color{wfInk}\reporttext{Fit a new model to the retained factors}{保留有序因子，拟合新的预测模型}}
+  \wftext{214}{153}{\color{wfInk}\reporttext{Fit a new model to the retained factors}{沿用因子及其顺序，训练新模型}}
 
   \put(296,144){\line(0,-1){5}}
   \put(102,139){\line(1,0){194}}
@@ -72,13 +72,13 @@
   \wftext{29}{113}{\color{wfMuted}\reporttext{Generate, run and repair code}{生成、执行并修正候选代码}}
   \put(173,119){\wfright{25}}
   \wftext{214}{124}{\color{wfInk}\wfhead{Qlib}}
-  \wftext{214}{113}{\color{wfMuted}\reporttext{Fit on training data, backtest on 2016 data}{训练期拟合，2016年反馈期回测}}
+  \wftext{214}{113}{\color{wfMuted}\reporttext{Fit on training data, backtest on 2016 data}{训练期拟合，2016年回测}}
   \put(296,106){\wfdown{9}}
 
   % Score the candidate against the same parent, then update or preserve state.
   \wfrect{20}{60}{362}{37}{wfPanel}
   \wfrect{20}{60}{2.2}{37}{wfInk}
-  \wftext{29}{88}{\color{wfInk}\wfhead{\reporttext{Agent compares candidate and parent}{研究智能体评审候选组合与父组合}}}
+  \wftext{29}{88}{\color{wfInk}\wfhead{\reporttext{Compare the two strategies}{智能体比较候选方案与当前方案}}}
   \wfrighttext{374}{88}{\color{wfMuted}\reporttext{Qwen or GLM backend}{Qwen 或 GLM 后端}}
   \wftext{29}{76}{\color{wfMuted}\wfkey{\reporttext{Priority}{优先比较}}}
   \wftext{90}{76}{\color{wfInk}\reporttext{Annualized excess return after costs}{扣费后年化超额收益}}
@@ -91,10 +91,10 @@
 
   \wfrect{20}{46.8}{165}{1.2}{wfFactor}
   \wftext{29}{38}{\color{wfFactor}\wfhead{\reporttext{Accept}{采纳}}}
-  \wftext{29}{25}{\color{wfInk}\reporttext{Adopt the scored combination}{更新为本轮获采纳的组合}}
+  \wftext{29}{25}{\color{wfInk}\reporttext{Use the new strategy next round}{下一轮沿用新方案}}
   \wfrect{205}{46.8}{177}{1.2}{wfMuted}
   \wftext{214}{38}{\color{wfInk}\wfhead{\reporttext{Reject}{拒绝}}}
-  \wftext{214}{25}{\color{wfInk}\reporttext{Keep the accepted combination $(F,M)$}{保留已采纳的组合 $(F,M)$}}
+  \wftext{214}{25}{\color{wfInk}\reporttext{Keep the current strategy $(F,M)$}{保留原方案 $(F,M)$}}
 \end{picture}%
 }%
 \endgroup

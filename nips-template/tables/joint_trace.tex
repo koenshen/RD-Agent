@@ -1,5 +1,5 @@
 \begin{table}[htbp]
-\caption{\reporttext{Selected 2016 joint search decisions by LLM backend. Parent indices refer to rounds from the same run. Excess return is annualized and after costs. Excess MDD is the maximum drawdown of the excess-return series.}{按底层 LLM 列出2016年反馈期联合搜索的代表性决定。父轮次指同一次运行中继承的方案。超额收益按年化、扣费后口径计算，超额最大回撤来自超额收益序列。}}
+\caption{\reporttext{Selected 2016 joint search decisions by LLM backend. Parent identifies the accepted strategy used as the starting point. Excess return is annualized and after costs. Excess MDD is the maximum drawdown of the excess-return series.}{2016年联合搜索中的关键轮次。超额收益为扣费后相对沪深300指数的年化超额收益。超额最大回撤按超额收益序列计算。}}
 \label{tab:trace}\centering\small
 \setlength{\tabcolsep}{0pt}
 % Allocate the text width across the eight fields; keep numeric headings clear of one another.
@@ -7,7 +7,7 @@
 \renewcommand{\arraystretch}{1.16}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{.09\linewidth}
   J{.10}J{.095}J{.11}J{.13}J{.17}J{.17}J{.135}@{}}\toprule
-\reporttext{Round}{轮次} & \reporttext{Parent}{父轮次} & \reporttext{Inputs}{输入列} & IC & Rank IC & \reporttext{Excess return}{年化超额} & \reporttext{Excess MDD}{超额最大回撤} & \reporttext{Decision}{决定}\\\midrule
+\reporttext{Round}{轮次} & \reporttext{Parent}{沿用轮次} & \reporttext{Inputs}{输入列} & IC & Rank IC & \reporttext{Excess return}{年化超额} & \reporttext{Excess MDD}{超额最大回撤} & \reporttext{Decision}{决定}\\\midrule
 \reporttext{Initial}{起点} & -- & 20 & 0.0265 & 0.0264 & 11.32\% & $-4.59$\% & \reporttext{Baseline}{基线}\\
 \midrule
 \multicolumn{8}{@{}c@{}}{\textbf{Qwen3.8-27B}}\\
