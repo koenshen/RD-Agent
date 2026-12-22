@@ -52,17 +52,19 @@ We ask whether joint search improves return rankings over either single-componen
 We run the same research agent with Qwen3.8-27B and GLM-5.3-Flash. We refer to these as the Qwen and GLM experiments. Both start with the same factors, predictor and trading rules. Repeated selection on a single period can reward patterns that arise by chance~\citep{white}. We therefore use 2016 backtests to select strategies and evaluate the selected designs on a separate period. Round records show which components carry over. Daily portfolio records show when ranking quality and returns diverge.
 
 \section{Related Work}
-\paragraph{From individual factors to factor sets.}
-Kakushadze~\citep{formulaic} published explicit formulas for 101 trading signals, allowing researchers to compute and compare them on the same market data. In practice, stock selection draws on several factors at once. A factor that predicts returns on its own may duplicate information already available to the predictor. AlphaGen, proposed by Yu et al.~\citep{alphagen}, addresses this problem by rewarding a reinforcement learning algorithm for each new factor's contribution to the predictive performance of the combined model. Assessing a new factor therefore requires specifying the existing set and the model that combines it.
+\paragraph{Finding factors that work together.}
+Kakushadze~\citep{formulaic} published formulas for 101 trading signals. \mbox{AutoAlpha}~\citep{autoalpha} automates the search for such formulas with an evolutionary algorithm that favors exploration of new regions of the search space. Finding a new expression, however, does not establish that it adds information. A five-day return and its negative, for example, encode the same price change. AlphaGen~\citep{alphagen} rewards the search algorithm for a factor's contribution to the performance of a model that combines it with existing factors. AlphaForge~\citep{alphaforge} also adjusts factor selection and weights over time. In our study, the agent can revise the factor set during search. Once testing begins, the factor definitions and predictor remain fixed.
 
-\paragraph{How predictors use market information.}
-Gu et al.~\citep{gu} attribute part of the predictive advantage of trees and neural networks in asset pricing to their ability to capture nonlinear interactions among features. A second line of work examines the order in which observations arrive. Fischer and Krauss~\citep{fischer} used long short-term memory (LSTM) networks to predict the direction of price movements for S\&P 500 constituents. Our task is to rank CSI 300 stocks by future return. Our initial LightGBM predictor reads the current day's factors, some of which already summarize several days of market activity. The GRUs selected during search read factor values over 20 consecutive trading days. Even with the same factor definitions, the two models can extract different information and produce different rankings.
+\paragraph{Predicting and ranking returns.}
+Gu et al.~\citep{gu} link part of the predictive advantage of trees and neural networks to nonlinear interactions among features. Fischer and Krauss~\citep{fischer} use long short-term memory networks to predict the direction of price movements for S\&P 500 stocks. For stock selection, the relative order of returns also matters. Feng et al.~\citep{feng} model time-varying relationships among stocks to rank them. Poh et al.~\citep{poh} study how to learn the order of pairs of assets or entire lists before forming a portfolio. We use ranking as an evaluation criterion. We compare the order implied by each predictor's scores with the realized order of returns, then measure the performance of the stocks that the trading rule selects.
 
 \paragraph{Language models in quantitative research.}
-Alpha-GPT~\citep{alphagpt} uses dialogue to turn researchers' ideas into candidate factors. Yang et al.~\citep{rdagent} divide general data science tasks into research and development stages in R\&D-Agent. Li et al.~\citep{rdquant} adapt this framework to quantitative research in R\&D-Agent-Quant. The agent proposes hypotheses, generates code and uses backtest feedback to choose between revising factors and revising the predictor. We follow this process and study how accepted changes shape subsequent experiments. We compare each proposal with the feature columns and predictor code used in the backtest to establish which part of the proposed hypothesis the experiment actually tested.
+Financial agents differ in the decisions they make. \mbox{FinAgent}~\citep{finagent} combines numerical, textual and visual information to inform trades. Alpha-GPT~\citep{alphagpt} helps researchers turn ideas into candidate factors through dialogue. AlphaAgent~\citep{alphaagent} checks whether a proposed factor resembles an existing formula and whether it expresses the intended hypothesis. These checks matter here because a proposal to replace a factor can result in code that retains both columns.
 
-\paragraph{Strategy selection and out-of-sample evaluation.}
-White~\citep{white} shows how repeated model selection on the same data can favor candidates that performed well by chance. Novy-Marx and Velikov~\citep{novymarx} find that trading costs are especially consequential for high-turnover strategies. These concerns arise at different points, first when selecting a strategy and then when trading on its predictions. We separate selection from testing and evaluate the fixed baseline, factor-only, model-only and joint strategies over the same test period. We report rankings across all eligible stocks separately from returns after costs on the positions held.
+R\&D-Agent~\citep{rdagent} separates research and development in data science tasks. R\&D-Agent-Quant~\citep{rdquant} applies this framework to factor and predictor design, using backtest feedback to guide the next experiment. We follow this approach and trace each accepted change through later rounds. In both language model settings, the agent designs experiments and reviews results. A separately trained predictor scores the stocks.
+
+\paragraph{Strategy selection and evaluation.}
+White~\citep{white} describes the risk of selecting a model that performed well by chance. Harvey et al.~\citep{harvey} show why testing many factors raises the standard of evidence for a new return predictor. Novy-Marx and Velikov~\citep{novymarx} find that trading costs erode the returns of high-turnover strategies in particular. We therefore reserve a later period for evaluation and report both ranking quality across constituents and returns after costs on actual holdings.
 
 \section{Method}
 \subsection{Stock scores and the return target}
@@ -88,7 +90,7 @@ Figure~\ref{fig:workflow} illustrates joint search. The first round tests new fa
   \label{fig:workflow}
 \end{figure}
 
-Co-STEER retrieves examples with BGE-M3~\citep{bgem3} and calls the LLM to write code. A trial on 100 training-period stocks checks stock and date alignment and model input dimensions. The agent can use error messages to revise the code. Only candidates that pass proceed to training and backtesting.
+Co-STEER~\citep{costeer} retrieves examples with BGE-M3~\citep{bgem3} and calls the LLM to write code. A trial on 100 training-period stocks checks stock and date alignment and model input dimensions. The agent can use error messages to revise the code. Only candidates that pass proceed to training and backtesting.
 
 \subsection{What carries over between rounds}
 Each round starts from the last accepted strategy $(F,M)$. A factor round appends new columns and refits the predictor on the expanded inputs. It preserves the model code and training settings but estimates new weights. A model round trains a new predictor on the same feature values in the same column order.
@@ -183,7 +185,7 @@ Table~\ref{tab:transfer} compares each selected strategy across periods. In 2016
 
 \input{tables/transfer.tex}
 
-Repeated selection on 2016 data may overstate how well the chosen strategies will perform on new observations. Yet annualized excess return also fell from 11.32\% to 3.03\% for the fixed baseline, which underwent no search. A single time split cannot establish how much of the decline reflects adaptation to a particular year and how much reflects changing market conditions.
+McLean and Pontiff~\citep{mclean} found weaker returns outside the original samples for many published predictors. Here, even the fixed baseline lost ground, with annualized excess return falling from 11.32\% to 3.03\%. Market conditions may explain part of the decline. Bailey et al.~\citep{bailey} study the probability that an in-sample winner underperforms out of sample. Our single time split cannot estimate that probability or isolate the effect of repeated selection on 2016 data.
 
 \begin{samepage}
 \subsection{Limits of the language model comparison}
@@ -196,6 +198,5 @@ Both joint searches on historical CSI 300 constituents trained a new return pred
 \paragraph{Code and data.}
 Our implementation builds on \href{https://github.com/microsoft/RD-Agent}{RD-Agent}. The repository provides \href{https://github.com/koenshen/RD-Agent#readme}{run instructions}, independent test metrics and daily records for the \href{https://github.com/koenshen/RD-Agent/tree/main/results/qwen}{Qwen} and \href{https://github.com/koenshen/RD-Agent/tree/main/results/glm}{GLM} experiments. These records support verification of Table~\ref{tab:holdout}, Figure~\ref{fig:nav} and the comparison of returns before and after costs.
 
-\setlength{\bibsep}{2pt}
 \input{course_references.tex}
 \end{document}
